@@ -7,6 +7,10 @@ on:
     types: [labeled]
   push: { branches: [main] }
 
+permissions:
+  contents: read
+  checks: write
+
 env:
   UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
 
@@ -27,8 +31,8 @@ jobs:
         testMode:
           - editmode
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v3
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: ${{ matrix.projectPath }}/Library
           key: Library-${{ matrix.projectPath }}
@@ -47,7 +51,7 @@ jobs:
           unityVersion: ${{ matrix.unityVersion }}
           testMode: ${{ matrix.testMode }}
           artifactsPath: ${{ matrix.testMode }}-artifacts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: Test results for ${{ matrix.testMode }} with ${{ matrix.unityVersion }}
