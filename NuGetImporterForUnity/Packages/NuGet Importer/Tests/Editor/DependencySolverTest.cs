@@ -39,6 +39,14 @@ namespace kumaS.NuGetImporter.Editor.Tests
         * I 1.0.0       → G 2.0.0
         * H 2.0.0       → I 2.0.0
         * I 2.0.0       → G 2.0.0
+        * -------------------------------------
+        * J 1.0.0       → K [1.0.0,2.0.0)    L [1.0.0]
+        * L 1.0.0       → K (1.0.0,2.0.0]
+        * K 1.0.0       →
+        * K 1.1.0-alpha →
+        * K 2.0.0       →
+        * -------------------------------------
+        * M 1.0.0       → C (empty range)
         */
 
         #region SetUp
@@ -78,6 +86,19 @@ namespace kumaS.NuGetImporter.Editor.Tests
                  new (string, string)[] { ("G", "2.0.0") },
                  null,
                  new (string, string)[] { ("G", "2.0.0") }
+            ));
+            NuGet.CatalogCache.Add("J", MakeCatalog("J",
+                 new (string, string)[] { ("K", "[1.0.0,2.0.0)"), ("L", "[1.0.0]") },
+                 null, null
+            ));
+            NuGet.CatalogCache.Add("K", MakeCatalog("K", null, null, null));
+            NuGet.CatalogCache.Add("L", MakeCatalog("L",
+                 new (string, string)[] { ("K", "(1.0.0,2.0.0]") },
+                 null, null
+            ));
+            NuGet.CatalogCache.Add("M", MakeCatalog("M",
+                 new (string, string)[] { ("C", "") },
+                 null, null
             ));
         }
 
@@ -461,6 +482,55 @@ namespace kumaS.NuGetImporter.Editor.Tests
             yield return task.AsEnumerator(false);
 
             Assert.That(task.Exception.InnerException, Is.TypeOf(typeof(InvalidOperationException)));
+        }
+
+        [UnityTest]
+        public IEnumerator FindRequiredPackagesTestNoStableInMergedRange()
+        {
+            SetNoInstalled();
+
+            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
+            Task<List<Package>> task = DependencySolver.FindRequiredPackages("J", "1.0.0", controlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator(false);
+
+            Assert.That(task.Exception.InnerException, Is.TypeOf(typeof(InvalidOperationException)));
+            Assert.That(task.Exception.InnerException.Message, Does.StartWith("Found dependency conflict."));
+        }
+
+        [UnityTest]
+        public IEnumerator FindRequiredPackagesTestPreReleaseInMergedRange()
+        {
+            SetNoInstalled();
+
+            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
+            Task<List<Package>> task = DependencySolver.FindRequiredPackages("J", "1.0.0", controlledPackages, false, VersionSelectMethod.Suit);
+
+            var expected = new Package[3];
+            expected[0] = new Package { ID = "J", Version = "1.0.0" };
+            expected[1] = new Package { ID = "K", Version = "1.1.0-alpha" };
+            expected[2] = new Package { ID = "L", Version = "1.0.0" };
+
+            yield return task.AsEnumerator();
+
+            IsEqual(task.Result, expected);
+        }
+
+        [UnityTest]
+        public IEnumerator FindRequiredPackagesTestEmptyRange()
+        {
+            SetNoInstalled();
+
+            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
+            Task<List<Package>> task = DependencySolver.FindRequiredPackages("M", "1.0.0", controlledPackages, true, VersionSelectMethod.Suit);
+
+            var expected = new Package[2];
+            expected[0] = new Package { ID = "M", Version = "1.0.0" };
+            expected[1] = new Package { ID = "C", Version = "1.0.0" };
+
+            yield return task.AsEnumerator();
+
+            IsEqual(task.Result, expected);
         }
 
         #endregion

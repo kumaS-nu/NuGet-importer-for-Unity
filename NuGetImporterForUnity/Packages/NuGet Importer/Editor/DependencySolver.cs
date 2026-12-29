@@ -290,28 +290,31 @@ namespace kumaS.NuGetImporter.Editor
                         var dependedPackage = new List<DependencyNode>();
                         SemVer mergedVersion = topNode[0].Version;
                         dependedPackage.AddRange(topNode[0].DependedNode);
-                        foreach (DependencyNode top in topNode)
+                        try
                         {
-                            dependedPackage.AddRange(top.DependedNode);
-                            try
+                            foreach (DependencyNode top in topNode)
                             {
-                                mergedVersion = mergedVersion.Merge(top.Version, onlyStable);
+                                dependedPackage.AddRange(top.DependedNode);
+                                mergedVersion = mergedVersion.Merge(top.Version);
                             }
-                            catch (ArgumentException)
-                            {
-                                throw new InvalidOperationException(
-                                    "Found dependency conflict. At\n"
-                                    + string.Join(
-                                        "\n",
-                                        topNode.SelectMany(node => node.DependedNode)
-                                               .Select(
-                                                   depended => depended.PackageName
-                                                               + " "
-                                                               + depended.Version.SelectedVersion
-                                               )
-                                    )
-                                );
-                            }
+
+                            // Merge only handles the ranges, so check here that a version matching the settings exists.
+                            mergedVersion.GetSuitVersion(onlyStable, method);
+                        }
+                        catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+                        {
+                            throw new InvalidOperationException(
+                                "Found dependency conflict. At\n"
+                                + string.Join(
+                                    "\n",
+                                    topNode.SelectMany(node => node.DependedNode)
+                                           .Select(
+                                               depended => depended.PackageName
+                                                           + " "
+                                                           + depended.Version.SelectedVersion
+                                           )
+                                )
+                            );
                         }
 
                         var margeNode = new DependencyNode(topNode[0].PackageName, mergedVersion.AllowedVersion);
