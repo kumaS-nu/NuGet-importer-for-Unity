@@ -300,20 +300,14 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
             ICollection<Package> warningPackages = new List<Package>();
 
-#if UNITY_2021_2_OR_NEWER
-            if(PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup) == ApiCompatibilityLevel.NET_Standard){
-                warningPackages =
- installPackages.Where(package => !FrameworkName.STANDARD2_1.Contains(package.TargetFramework)).ToArray();
-            }
-#else
             if (PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup)
-                == ApiCompatibilityLevel.NET_Standard_2_0)
+                == ApiCompatibilityLevel.NET_Standard)
             {
                 warningPackages = installPackages
-                                  .Where(package => !FrameworkName.STANDARD2_0.Contains(package.TargetFramework))
+                                  .Where(package => !FrameworkName.STANDARD2_1.Contains(package.TargetFramework))
                                   .ToArray();
             }
-#endif
+
             if (warningPackages.Any())
             {
                 if (!EditorUtility.DisplayDialog(

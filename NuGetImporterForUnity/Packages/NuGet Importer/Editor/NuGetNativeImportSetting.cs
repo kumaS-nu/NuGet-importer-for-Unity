@@ -253,10 +253,8 @@ namespace kumaS.NuGetImporter.Editor
             {
                 case nameof(ArchitectureType.X64):
                     return BuildTarget.StandaloneOSX;
-#if UNITY_2020_2_OR_NEWER
                 case nameof(ArchitectureType.ARM64):
                     return BuildTarget.StandaloneOSX;
-#endif
                 default:
                     return BuildTarget.NoTarget;
             }

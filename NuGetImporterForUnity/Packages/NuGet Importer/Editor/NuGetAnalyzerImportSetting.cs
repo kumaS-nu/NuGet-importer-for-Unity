@@ -18,29 +18,7 @@ namespace kumaS.NuGetImporter.Editor
     /// </summary>
     public class NuGetAnalyzerImportSetting : AssetPostprocessor
     {
-#pragma warning disable CS0162 // 到達できないコードが検出されました
-        public static bool HasAnalyzerSupport
-        {
-            get
-            {
-#if UNITY_2020_2_OR_NEWER
-                return true;
-#endif
-                System.Type codeEditorType = CodeEditor.CurrentEditor.GetType();
-                switch (codeEditorType.Name) {
-                    case "VSCodeScriptEditor":
-#if HAS_ROSLYN_ANALZYER_SUPPORT_VSCODE
-                        return true;
-#endif
-                    case "RiderScriptEditor":
-#if HAS_ROSLYN_ANALZYER_SUPPORT_RIDER
-                        return true;
-#endif
-                    default: return false;
-                }
-            }
-        }
-#pragma warning restore CS0162 // 到達できないコードが検出されました
+        public static bool HasAnalyzerSupport => true;
 
         private static readonly Regex rx = new Regex(@"[/\\]analyzers[/\\]dotnet[/\\]", RegexOptions.IgnoreCase);
 

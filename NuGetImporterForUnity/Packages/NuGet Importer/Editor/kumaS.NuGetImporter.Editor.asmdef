@@ -10,17 +10,6 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": true,
-    "versionDefines": [
-        {
-            "name": "com.unity.ide.vscode",
-            "expression": "1.2.0",
-            "define": "HAS_ROSLYN_ANALZYER_SUPPORT_VSCODE"
-        },
-        {
-            "name": "com.unity.ide.rider",
-            "expression": "2.0.6",
-            "define": "HAS_ROSLYN_ANALZYER_SUPPORT_RIDER"
-        }
-    ],
+    "versionDefines": [],
     "noEngineReferences": false
 }

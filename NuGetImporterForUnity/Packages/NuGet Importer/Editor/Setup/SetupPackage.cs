@@ -18,13 +18,8 @@ namespace kumaS.NuGetImporter.Editor.Setup
 
         private static readonly List<ApiCompatibilityLevel> EnableApiLevel = new List<ApiCompatibilityLevel>
         {
-#if UNITY_2021_2_OR_NEWER
             ApiCompatibilityLevel.NET_Unity_4_8,
             ApiCompatibilityLevel.NET_Standard
-#else
-            ApiCompatibilityLevel.NET_4_6,
-            ApiCompatibilityLevel.NET_Standard_2_0
-#endif
         };
 
         private static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
@@ -84,12 +79,9 @@ namespace kumaS.NuGetImporter.Editor.Setup
         }
 
         [InitializeOnLoadMethod]
-        private static void SetAssemblyVersionValidation()
+        private static void SetUnReadyOnQuitting()
         {
             EditorApplication.quitting += SetUnReady;
-#if !UNITY_2022_2_OR_NEWER
-            PlayerSettings.assemblyVersionValidation = false;
-#endif
         }
 
         /// <summary>

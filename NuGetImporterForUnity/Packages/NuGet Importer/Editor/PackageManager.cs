@@ -1108,9 +1108,7 @@ namespace kumaS.NuGetImporter.Editor
                 if (result != OperationState.Cancel)
                 {
                     AssetDatabase.Refresh();
-#if UNITY_2020_1_OR_NEWER
                     Client.Resolve();
-#endif
                 }
 
                 EditorApplication.RepaintProjectWindow();
