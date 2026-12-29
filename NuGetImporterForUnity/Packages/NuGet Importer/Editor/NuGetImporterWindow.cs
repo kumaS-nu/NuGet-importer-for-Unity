@@ -205,10 +205,10 @@ namespace kumaS.NuGetImporter.Editor
         {
             if (beforeAPI == default)
             {
-                beforeAPI = PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup);
+                beforeAPI = SelectedBuildTarget.ApiCompatibilityLevel;
             }
 
-            if (beforeAPI != PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup)
+            if (beforeAPI != SelectedBuildTarget.ApiCompatibilityLevel
                 && PackageManager.ControlledPackages.Installed.Any())
             {
                 EditorUtility.DisplayDialog(
@@ -216,7 +216,7 @@ namespace kumaS.NuGetImporter.Editor
                     "You changed script backend. We change the package to fit the current script backend.",
                     "OK"
                 );
-                beforeAPI = PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup);
+                beforeAPI = SelectedBuildTarget.ApiCompatibilityLevel;
                 OperationResult result = await PackageManager.ReInstallAllPackages(
                     NuGetImporterSettings.Instance.OnlyStable,
                     NuGetImporterSettings.Instance.Method

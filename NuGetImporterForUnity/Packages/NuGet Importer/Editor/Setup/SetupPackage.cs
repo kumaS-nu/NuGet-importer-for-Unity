@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 
 using UnityEditor;
+using UnityEditor.Build;
 
 using UnityEngine;
 
@@ -36,9 +37,10 @@ namespace kumaS.NuGetImporter.Editor.Setup
             }
 
             var haveChange = false;
-            var symbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(EditorUserBuildSettings.selectedBuildTargetGroup).Split(';').ToList();
+            NamedBuildTarget buildTarget = NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup);
+            var symbols = PlayerSettings.GetScriptingDefineSymbols(buildTarget).Split(';').ToList();
 
-            ApiCompatibilityLevel apiLevel = PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup);
+            ApiCompatibilityLevel apiLevel = PlayerSettings.GetApiCompatibilityLevel(buildTarget);
             if (EnableApiLevel.Contains(apiLevel))
             {
                 if (!File.Exists(Path.Combine(Application.dataPath, "csc.rsp")) || !File.ReadAllLines(Path.Combine(Application.dataPath, "csc.rsp")).Contains("-r:System.IO.Compression.FileSystem.dll"))
@@ -74,7 +76,7 @@ namespace kumaS.NuGetImporter.Editor.Setup
 
             if (haveChange)
             {
-                PlayerSettings.SetScriptingDefineSymbolsForGroup(EditorUserBuildSettings.selectedBuildTargetGroup, string.Join(";", symbols));
+                PlayerSettings.SetScriptingDefineSymbols(buildTarget, string.Join(";", symbols));
             }
         }
 
@@ -91,9 +93,10 @@ namespace kumaS.NuGetImporter.Editor.Setup
         internal static void SetUnReady()
         {
             _isQuitting = true;
-            var symbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(EditorUserBuildSettings.selectedBuildTargetGroup).Split(';').ToList();
+            NamedBuildTarget buildTarget = NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup);
+            var symbols = PlayerSettings.GetScriptingDefineSymbols(buildTarget).Split(';').ToList();
             symbols.Remove("ZIP_AVAILABLE");
-            PlayerSettings.SetScriptingDefineSymbolsForGroup(EditorUserBuildSettings.selectedBuildTargetGroup, string.Join(";", symbols));
+            PlayerSettings.SetScriptingDefineSymbols(buildTarget, string.Join(";", symbols));
         }
     }
 }

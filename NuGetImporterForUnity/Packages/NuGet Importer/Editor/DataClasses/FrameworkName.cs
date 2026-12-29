@@ -138,7 +138,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
             get
             {
                 List<string> ret;
-                switch (PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup))
+                switch (SelectedBuildTarget.ApiCompatibilityLevel)
                 {
                     case ApiCompatibilityLevel.NET_Unity_4_8:
                         ret = NET4_8;
