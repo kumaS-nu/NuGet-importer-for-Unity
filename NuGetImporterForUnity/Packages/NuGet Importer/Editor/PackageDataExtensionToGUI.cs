@@ -788,7 +788,7 @@ namespace kumaS.NuGetImporter.Editor
 
         private static async Task GetIcon(string url)
         {
-            var source = new Texture2D(0, 0, TextureFormat.RGBA32, false);
+            var source = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             var tryCount = NuGetImporterSettings.Instance.RetryLimit + 1;
             for (var i = 0; i < tryCount; i++)
             {
