@@ -106,6 +106,14 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(SemVer.ToMathExpression("[1.0,2.0)"), Is.EqualTo("1.0 <= v < 2.0"));
         }
 
+        [TestCase("(, )")]
+        [TestCase("")]
+        [TestCase(null)]
+        public void MathExpressionTest9AnyVersion(string range)
+        {
+            Assert.That(SemVer.ToMathExpression(range), Is.EqualTo("v"));
+        }
+
         #endregion
 
         #region Test of SortVersion
@@ -127,7 +135,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "[1.0.0]" };
             var rightSemVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "[1.0.0]" };
 
-            SemVer marged = semVer1.Merge(semVer2, false);
+            SemVer marged = semVer1.Merge(semVer2);
 
             Assert.That(marged.ExistVersion, Is.EqualTo(rightSemVer.ExistVersion));
             Assert.That(marged.AllowedVersion, Is.EqualTo(rightSemVer.AllowedVersion));
@@ -140,7 +148,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "2.0.0" };
             var rightSemVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "2.0.0" };
 
-            SemVer marged = semVer1.Merge(semVer2, false);
+            SemVer marged = semVer1.Merge(semVer2);
 
             Assert.That(marged.ExistVersion, Is.EqualTo(rightSemVer.ExistVersion));
             Assert.That(marged.AllowedVersion, Is.EqualTo(rightSemVer.AllowedVersion));
@@ -153,7 +161,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "1.0.0" };
             var rightSemVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "2.0.0" };
 
-            SemVer marged = semVer1.Merge(semVer2, false);
+            SemVer marged = semVer1.Merge(semVer2);
 
             Assert.That(marged.ExistVersion, Is.EqualTo(rightSemVer.ExistVersion));
             Assert.That(marged.AllowedVersion, Is.EqualTo(rightSemVer.AllowedVersion));
@@ -164,9 +172,9 @@ namespace kumaS.NuGetImporter.Editor.Tests
         {
             var semVer1 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(,2.0.0]" };
             var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(,1.0.0]" };
-            var rightSemVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "[,1.0.0]" };
+            var rightSemVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(,1.0.0]" };
 
-            SemVer marged = semVer1.Merge(semVer2, false);
+            SemVer marged = semVer1.Merge(semVer2);
 
             Assert.That(marged.ExistVersion, Is.EqualTo(rightSemVer.ExistVersion));
             Assert.That(marged.AllowedVersion, Is.EqualTo(rightSemVer.AllowedVersion));
@@ -179,7 +187,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "[1.0.0-rc.1,2.1.0]" };
             var rightSemVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "[1.0.0-rc.1,2.0.0]" };
 
-            SemVer marged = semVer1.Merge(semVer2, false);
+            SemVer marged = semVer1.Merge(semVer2);
 
             Assert.That(marged.ExistVersion, Is.EqualTo(rightSemVer.ExistVersion));
             Assert.That(marged.AllowedVersion, Is.EqualTo(rightSemVer.AllowedVersion));
@@ -192,28 +200,36 @@ namespace kumaS.NuGetImporter.Editor.Tests
             var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(1.0.0-rc.1,2.1.0)" };
             var rightSemVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(1.0.0-rc.1,2.0.0)" };
 
-            SemVer marged = semVer1.Merge(semVer2, false);
+            SemVer marged = semVer1.Merge(semVer2);
 
             Assert.That(marged.ExistVersion, Is.EqualTo(rightSemVer.ExistVersion));
             Assert.That(marged.AllowedVersion, Is.EqualTo(rightSemVer.AllowedVersion));
         }
 
-        [Test]
-        public void MargeTest7NoVersion()
+        [TestCase("(1.0.0-alpha,1.0.0)", "2.0.0")]
+        [TestCase("[1.0.0,2.0.0)", "2.0.0")]
+        [TestCase("(2.0.0,)", "(,2.0.0]")]
+        public void MargeTest7NoVersion(string allowedVersion1, string allowedVersion2)
         {
-            var semVer1 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(1.0.0-alpha,1.0.0)" };
-            var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "2.0.0" };
+            var semVer1 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = allowedVersion1 };
+            var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = allowedVersion2 };
 
-            Assert.Throws<ArgumentException>(() => semVer1.Merge(semVer2, false));
+            Assert.Throws<ArgumentException>(() => semVer1.Merge(semVer2));
         }
 
-        [Test]
-        public void MargeTest8NoPreRelease()
+        [TestCase("[1.0.0,2.0.0)", "1.0.0", "[1.0.0,2.0.0)")]
+        [TestCase("1.0.0", "[1.0.0,2.0.0)", "[1.0.0,2.0.0)")]
+        [TestCase("(1.0.0,)", "(,2.0.0]", "(1.0.0,2.0.0]")]
+        [TestCase("(,2.0.0]", "(1.0.0,)", "(1.0.0,2.0.0]")]
+        [TestCase("(1.0.0,)", "1.0.0", "(1.0.0,)")]
+        [TestCase("(, )", "1.0.0", "1.0.0")]
+        [TestCase("(, )", "(, )", "(,)")]
+        public void MargeTest8WithoutEnd(string allowedVersion1, string allowedVersion2, string expected)
         {
-            var semVer1 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(1.0.0-alpha,1.0.0)" };
-            var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(1.0.0-beta,2.0.0)" };
+            var semVer1 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = allowedVersion1 };
+            var semVer2 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = allowedVersion2 };
 
-            Assert.Throws<ArgumentException>(() => semVer1.Merge(semVer2, true));
+            Assert.That(semVer1.Merge(semVer2).AllowedVersion, Is.EqualTo(expected));
         }
 
         [Test]
@@ -222,7 +238,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             var semVer1 = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(1.0.0-alpha,1.0.0)" };
             var semVer2 = new SemVer() { ExistVersion = new List<string>() { "1.0.0" }, AllowedVersion = "(1.0.0-beta,2.0.0)" };
 
-            Assert.Throws<ArgumentException>(() => semVer1.Merge(semVer2, false));
+            Assert.Throws<ArgumentException>(() => semVer1.Merge(semVer2));
         }
 
         #endregion
@@ -531,6 +547,15 @@ namespace kumaS.NuGetImporter.Editor.Tests
         {
             var semVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(1.0.0, 2.1.1]" };
             Assert.IsFalse(semVer.IsAllowedVersion(new List<string>() { "1", "0", "0-alpha" }));
+        }
+
+        [TestCase("(, )")]
+        [TestCase("")]
+        [TestCase(null)]
+        public void IsAllowedVersionTest5AnyVersion(string range)
+        {
+            var semVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = range };
+            Assert.IsTrue(semVer.IsAllowedVersion(new List<string>() { "1", "0", "0" }));
         }
 
         [TestCase("1.0", "1.0.0")]
