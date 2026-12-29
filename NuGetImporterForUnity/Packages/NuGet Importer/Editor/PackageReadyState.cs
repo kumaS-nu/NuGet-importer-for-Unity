@@ -11,6 +11,8 @@ namespace kumaS.NuGetImporter.Editor
     /// </summary>
     internal class PackageReadyState : IActiveBuildTargetChanged
     {
+        private const string ReadySymbol = "NUGET_PACKAGE_READY";
+
         public int callbackOrder { get => 0; }
 
         /// <summary>
@@ -19,20 +21,14 @@ namespace kumaS.NuGetImporter.Editor
         /// </summary>
         internal static void SetReady()
         {
-            var symbols = PlayerSettings
-                          .GetScriptingDefineSymbolsForGroup(EditorUserBuildSettings.selectedBuildTargetGroup)
-                          .Split(';')
-                          .ToList();
-            if (symbols.Contains("NUGET_PACKAGE_READY"))
+            NamedBuildTarget buildTarget = SelectedBuildTarget.Current;
+            PlayerSettings.GetScriptingDefineSymbols(buildTarget, out var symbols);
+            if (symbols.Contains(ReadySymbol))
             {
                 return;
             }
 
-            symbols.Add("NUGET_PACKAGE_READY");
-            PlayerSettings.SetScriptingDefineSymbolsForGroup(
-                EditorUserBuildSettings.selectedBuildTargetGroup,
-                string.Join(";", symbols)
-            );
+            PlayerSettings.SetScriptingDefineSymbols(buildTarget, symbols.Append(ReadySymbol).ToArray());
         }
 
         /// <summary>
@@ -41,15 +37,7 @@ namespace kumaS.NuGetImporter.Editor
         /// </summary>
         internal static void SetUnReady()
         {
-            var symbols = PlayerSettings
-                          .GetScriptingDefineSymbolsForGroup(EditorUserBuildSettings.selectedBuildTargetGroup)
-                          .Split(';')
-                          .ToList();
-            symbols.Remove("NUGET_PACKAGE_READY");
-            PlayerSettings.SetScriptingDefineSymbolsForGroup(
-                EditorUserBuildSettings.selectedBuildTargetGroup,
-                string.Join(";", symbols)
-            );
+            RemoveReadySymbol(SelectedBuildTarget.Current);
         }
 
         [InitializeOnLoadMethod]
@@ -60,15 +48,13 @@ namespace kumaS.NuGetImporter.Editor
 
         public void OnActiveBuildTargetChanged(BuildTarget previousTarget, BuildTarget newTarget)
         {
-            var symbols = PlayerSettings
-                          .GetScriptingDefineSymbolsForGroup(BuildPipeline.GetBuildTargetGroup(previousTarget))
-                          .Split(';')
-                          .ToList();
-            symbols.Remove("NUGET_PACKAGE_READY");
-            PlayerSettings.SetScriptingDefineSymbolsForGroup(
-                BuildPipeline.GetBuildTargetGroup(previousTarget),
-                string.Join(";", symbols)
-            );
+            RemoveReadySymbol(NamedBuildTarget.FromBuildTargetGroup(BuildPipeline.GetBuildTargetGroup(previousTarget)));
+        }
+
+        private static void RemoveReadySymbol(NamedBuildTarget buildTarget)
+        {
+            PlayerSettings.GetScriptingDefineSymbols(buildTarget, out var symbols);
+            PlayerSettings.SetScriptingDefineSymbols(buildTarget, symbols.Where(symbol => symbol != ReadySymbol).ToArray());
         }
     }
 }

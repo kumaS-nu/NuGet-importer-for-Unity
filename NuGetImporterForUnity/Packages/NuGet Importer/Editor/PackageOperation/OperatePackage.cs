@@ -300,8 +300,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
             ICollection<Package> warningPackages = new List<Package>();
 
-            if (PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup)
-                == ApiCompatibilityLevel.NET_Standard)
+            if (SelectedBuildTarget.ApiCompatibilityLevel == ApiCompatibilityLevel.NET_Standard)
             {
                 warningPackages = installPackages
                                   .Where(package => !FrameworkName.STANDARD2_1.Contains(package.TargetFramework))
@@ -313,8 +312,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 if (!EditorUtility.DisplayDialog(
                         "Warning from NuGet importer",
                         "Now the api compatibility level for this project is "
-                        + PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup)
-                                        .ToString()
+                        + SelectedBuildTarget.ApiCompatibilityLevel.ToString()
                         + ". But below packages are builded for .NETFramework. Do you install them?"
                         + "\n\n"
                         + string.Join("\n", warningPackages.Select(package => package.ID + " " + package.Version)),

@@ -138,7 +138,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
             get
             {
                 List<string> ret;
-                switch (PlayerSettings.GetApiCompatibilityLevel(EditorUserBuildSettings.selectedBuildTargetGroup))
+                switch (SelectedBuildTarget.ApiCompatibilityLevel)
                 {
                     case ApiCompatibilityLevel.NET_Unity_4_8:
                         ret = NET4_8;
@@ -148,10 +148,6 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
                         ret = STANDARD2_1;
                         ret.AddRange(NET4_8);
                         break;
-                    case ApiCompatibilityLevel.NET_2_0:
-                    case ApiCompatibilityLevel.NET_2_0_Subset:
-                    case ApiCompatibilityLevel.NET_Web:
-                    case ApiCompatibilityLevel.NET_Micro:
                     default:
                         throw new NotSupportedException("Now this is only suppoort .Net4.x equivalent");
                 }

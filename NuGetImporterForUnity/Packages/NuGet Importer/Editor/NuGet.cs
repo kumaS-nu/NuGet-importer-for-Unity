@@ -24,7 +24,7 @@ namespace kumaS.NuGetImporter.Editor
         private static readonly List<string> SearchQueryService = new List<string> { "https://azuresearch-usnc.nuget.org/query" };
         private static string _packageBaseAddress = "https://api.nuget.org/v3-flatcontainer/";
         private static string _registrationsBaseUrl = "https://api.nuget.org/v3/registration5-gz-semver2/";
-        private static HttpClient _client = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate });
+        private static HttpClient _client = CreateHttpClient(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
         private static readonly Dictionary<string, (long packageSize, FileStream downloaded)> Downloading = new Dictionary<string, (long packageSize, FileStream downloaded)>();
 
         private static readonly List<Task> TimeoutSet = new List<Task>();
@@ -52,7 +52,6 @@ namespace kumaS.NuGetImporter.Editor
         [InitializeOnLoadMethod]
         public static async void InitializeAPIEndPoint()
         {
-            _client.Timeout = TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout);
             var responseText = await _client.GetStringAsync("https://api.nuget.org/v3/index.json");
             APIList apiList = JsonUtility.FromJson<APIList>(RefineJson(responseText));
             var searchQueryServices = new List<string>();
@@ -128,12 +127,19 @@ namespace kumaS.NuGetImporter.Editor
         {
             await Task.WhenAll(WorkingTask.Values.ToArray());
             _client.Dispose();
-            _client = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate });
             lock (TimeoutStack)
             {
-                _client.Timeout = TimeoutStack.Pop();
+                _client = CreateHttpClient(TimeoutStack.Pop());
                 TimeoutStack.Clear();
             }
+        }
+
+        private static HttpClient CreateHttpClient(TimeSpan timeout)
+        {
+            return new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate })
+            {
+                Timeout = timeout
+            };
         }
 
         /// <summary>
