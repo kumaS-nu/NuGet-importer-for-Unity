@@ -769,9 +769,7 @@ namespace kumaS.NuGetImporter.Editor
                 nameof(OSType.OSX), new List<string>
                 {
                     nameof(ArchitectureType.X64),
-#if UNITY_2020_2_OR_NEWER
                     nameof(ArchitectureType.ARM64),
-#endif
                 }
             },
             {
