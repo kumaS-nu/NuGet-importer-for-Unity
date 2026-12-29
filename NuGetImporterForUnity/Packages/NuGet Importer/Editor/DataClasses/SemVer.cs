@@ -319,206 +319,43 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         /// </exception>
         public string GetSuitVersion(bool onlyStable = true, VersionSelectMethod method = VersionSelectMethod.Suit)
         {
-            return method switch
+            var selectable = _existVersions.Where(version => !onlyStable || IsStable(version));
+            var candidates = selectable.Where(IsAllowedVersion).ToList();
+            if (!candidates.Any())
             {
-                VersionSelectMethod.Suit => GetSuitVersion(onlyStable),
-                VersionSelectMethod.Highest => GetHighestVersion(onlyStable),
-                VersionSelectMethod.Lowest => GetLowestVersion(onlyStable),
-                _ => throw new ArgumentException("method : " + method + " is invalid")
-            };
-        }
-
-        private string GetHighestVersion(bool onlyStable)
-        {
-            List<string> maxVersion = _maximumVersion ?? _existVersions.First();
-            foreach (List<string> version in _existVersions.SkipWhile(ver => !ver.SequenceEqual(maxVersion)))
-            {
-                if (onlyStable && (version.Any(v => v.Contains('-')) || version[0][0] == '0'))
-                {
-                    continue;
-                }
-
-                var maxDiff = _maximumVersion != null ? CompareVersion(version, _maximumVersion) : -1;
-                var minDiff = _minimumVersion != null ? CompareVersion(version, _minimumVersion) : 1;
-                var stringVersion = version.Aggregate((prev, curr) => $"{prev}.{curr}");
-                if (maxDiff == 0 && !_excludeMaximum)
-                {
-                    return minDiff == 0 && !_excludeMinimum
-                        ? stringVersion
-                        : minDiff > 0
-                            ? stringVersion
-                            : throw new InvalidOperationException(
-                                $@"There is no available version. Version: {stringVersion} Min: {
-                                    _minimumVersion?.Aggregate(
-                                        (prev, curr) => $"{prev}.{curr}"
-                                    )} Max: {_maximumVersion?.Aggregate(
-                                    (prev, curr) => $"{prev}.{curr}"
-                                )}"
-                            );
-                }
-
-                if (maxDiff < 0)
-                {
-                    return minDiff == 0 && !_excludeMinimum
-                        ? stringVersion
-                        : minDiff > 0
-                            ? stringVersion
-                            : throw new InvalidOperationException(
-                                $@"There is no available version. Version: {stringVersion} Min: {
-                                    _minimumVersion?.Aggregate(
-                                        (prev, curr) => $"{prev}.{curr}"
-                                    )} Max: {_maximumVersion?.Aggregate(
-                                    (prev, curr) => $"{prev}.{curr}"
-                                )}"
-                            );
-                }
-            }
-
-            throw new InvalidOperationException(
-                $@"There is no available version. Versions: {
-                    _existVersions.Select(it => it?.Aggregate((prev, curr) => $"{prev}.{curr}"))
-                                  .Aggregate((prev, curr) => $"{prev}, {curr}")} Min: {
-                                  _minimumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")} Max: {
-                                      _maximumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")}"
-            );
-        }
-
-        private string GetLowestVersion(bool onlyStable)
-        {
-            List<string> minVersion = _minimumVersion ?? _existVersions.Last();
-            foreach (List<string> version in _existVersions.AsEnumerable()!.Reverse()
-                                                           .SkipWhile(ver => !ver.SequenceEqual(minVersion)))
-            {
-                if (onlyStable && (version.Any(v => v.Contains('-')) || version[0][0] == '0'))
-                {
-                    continue;
-                }
-
-                var minDiff = _minimumVersion != null ? CompareVersion(version, _minimumVersion) : 1;
-                var maxDiff = _maximumVersion != null ? CompareVersion(version, _maximumVersion) : -1;
-                var stringVersion = version.Aggregate((prev, curr) => $"{prev}.{curr}");
-                if (minDiff == 0 && !_excludeMinimum)
-                {
-                    return maxDiff == 0 && !_excludeMaximum
-                        ? stringVersion
-                        : maxDiff < 0
-                            ? stringVersion
-                            : throw new InvalidOperationException(
-                                $@"There is no available version. Version: {stringVersion} Min: {
-                                    _minimumVersion?.Aggregate(
-                                        (prev, curr) => $"{prev}.{curr}"
-                                    )} Max: {_maximumVersion?.Aggregate(
-                                    (prev, curr) => $"{prev}.{curr}"
-                                )}"
-                            );
-                }
-
-                if (minDiff > 0)
-                {
-                    return maxDiff == 0 && !_excludeMaximum
-                        ? stringVersion
-                        : maxDiff < 0
-                            ? stringVersion
-                            : throw new InvalidOperationException(
-                                $@"There is no available version. Version: {stringVersion} Min: {
-                                    _minimumVersion?.Aggregate(
-                                        (prev, curr) => $"{prev}.{curr}"
-                                    )} Max: {_maximumVersion?.Aggregate(
-                                    (prev, curr) => $"{prev}.{curr}"
-                                )}"
-                            );
-                }
-            }
-
-            throw new InvalidOperationException(
-                $@"There is no available version. Versions: {
-                    _existVersions?.Select(it => it?.Aggregate((prev, curr) => $"{prev}.{curr}"))
-                                  .Aggregate((prev, curr) => $"{prev}, {curr}")} Min: {
-                                  _minimumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")} Max: {
-                                      _maximumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")}"
-            );
-        }
-
-        private string GetSuitVersion(bool onlyStable)
-        {
-            if (_maximumVersion != null)
-            {
-                foreach (List<string> version in _existVersions.SkipWhile(
-                             ver => !ver.SequenceEqual(_maximumVersion)
-                         ))
-                {
-                    if (onlyStable && (version.Any(v => v.Contains('-')) || version[0][0] == '0'))
-                    {
-                        continue;
-                    }
-
-                    var maxDiff = CompareVersion(version, _maximumVersion);
-                    var minDiff = _minimumVersion != null ? CompareVersion(version, _minimumVersion) : 1;
-                    var stringVersion = version.Aggregate((prev, curr) => $"{prev}.{curr}");
-                    if (maxDiff == 0 && !_excludeMaximum)
-                    {
-                        return minDiff == 0 && !_excludeMinimum
-                            ? stringVersion
-                            : minDiff > 0
-                                ? stringVersion
-                                : throw new InvalidOperationException(
-                                    $@"There is no available version. Version: {stringVersion} Min: {
-                                        _minimumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")} Max: {
-                                            _maximumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")}"
-                                );
-                    }
-
-                    if (maxDiff < 0)
-                    {
-                        return minDiff == 0 && !_excludeMinimum
-                            ? stringVersion
-                            : minDiff > 0
-                                ? stringVersion
-                                : throw new InvalidOperationException(
-                                    $@"There is no available version. Version: {stringVersion} Min: {
-                                        _minimumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")} Max: {
-                                            _maximumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")}"
-                                );
-                    }
-                }
-
                 throw new InvalidOperationException(
-                    $@"There is no available version. Versions: {
-                        _existVersions.Select(it => it?.Aggregate((prev, curr) => $"{prev}.{curr}"))
-                                      .Aggregate((prev, curr) => $"{prev}, {curr}")} Min: {
-                                      _minimumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")} Max: {
-                                          _maximumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")}"
+                    $@"There is no available version. Versions: {string.Join(", ", _existVersion)} Min: {
+                        _minimumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")} Max: {
+                            _maximumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")}"
                 );
             }
 
-            var highList = new List<List<string>>();
-            var majorVersion = new List<string>();
-
-            foreach (var version in _existVersions
-                                    .Where(
-                                        version => !onlyStable
-                                                   || (!version.Any(v => v.Contains('-')) && version[0][0] != '0')
-                                    )
-                                    .Where(version => !majorVersion.Contains(version[0])))
+            // The exist versions are in descending order, so the first is the highest and the last is the lowest.
+            var selected = method switch
             {
-                highList.Add(version);
-                majorVersion.Add(version[0]);
+                VersionSelectMethod.Suit => SelectSuitVersion(candidates),
+                VersionSelectMethod.Highest => candidates.First(),
+                VersionSelectMethod.Lowest => candidates.Last(),
+                _ => throw new ArgumentException("method : " + method + " is invalid")
+            };
+            return string.Join(".", selected);
+        }
+
+        private List<string> SelectSuitVersion(List<List<string>> candidates)
+        {
+            if (_maximumVersion != null)
+            {
+                return candidates.First();
             }
 
-            highList.Reverse();
+            // Without an upper limit, a newer major version may have breaking changes, so stay in the lowest one.
+            var lowestMajor = candidates.Last()[0];
+            return candidates.First(version => version[0] == lowestMajor);
+        }
 
-            foreach (var high in highList.Where(IsAllowedVersion))
-            {
-                return high.Aggregate((now, next) => now + "." + next);
-            }
-
-            throw new InvalidOperationException(
-                $@"There is no available version. Versions: {
-                    _existVersions.Select(it => it?.Aggregate((prev, curr) => $"{prev}.{curr}"))
-                                  .Aggregate((prev, curr) => $"{prev}, {curr}")} Min: {
-                                  _minimumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")} Max: {
-                                      _maximumVersion?.Aggregate((prev, curr) => $"{prev}.{curr}")}"
-            );
+        private static bool IsStable(List<string> version)
+        {
+            return !version.Any(v => v.Contains('-')) && version[0][0] != '0';
         }
 
         /// <summary>

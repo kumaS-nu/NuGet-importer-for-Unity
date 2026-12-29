@@ -519,6 +519,56 @@ namespace kumaS.NuGetImporter.Editor.Tests
 
         #endregion
 
+        #region Test of GetSuitVersion All methods
+
+        [TestCase(VersionSelectMethod.Suit, "[1.0.0,3.0.0)", true, "2.1.1")]
+        [TestCase(VersionSelectMethod.Suit, "[1.0.0,3.0.0)", false, "2.2.0-alpha")]
+        [TestCase(VersionSelectMethod.Suit, "[1.5.0,2.0.5]", true, "2.0.0")]
+        [TestCase(VersionSelectMethod.Highest, "[1.0.0,3.0.0)", true, "2.1.1")]
+        [TestCase(VersionSelectMethod.Highest, "[1.0.0,3.0.0)", false, "2.2.0-alpha")]
+        [TestCase(VersionSelectMethod.Highest, "[1.5.0,2.0.5]", true, "2.0.0")]
+        [TestCase(VersionSelectMethod.Lowest, "1.5.0", true, "2.0.0")]
+        [TestCase(VersionSelectMethod.Lowest, "1.5.0", false, "2.0.0-9")]
+        [TestCase(VersionSelectMethod.Lowest, "(1.5.0,3.0.0)", true, "2.0.0")]
+        public void GetSuitVersionTest34NotExistEnd(VersionSelectMethod method, string allowedVersion, bool onlyStable, string expected)
+        {
+            var semVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = allowedVersion };
+
+            Assert.That(semVer.GetSuitVersion(onlyStable, method), Is.EqualTo(expected));
+        }
+
+        [TestCase(VersionSelectMethod.Suit, true, "1.0.0")]
+        [TestCase(VersionSelectMethod.Suit, false, "2.0.0-10")]
+        [TestCase(VersionSelectMethod.Highest, true, "1.0.0")]
+        [TestCase(VersionSelectMethod.Highest, false, "2.0.0-10")]
+        public void GetSuitVersionTest35PreReleaseOfExcludedMaximum(VersionSelectMethod method, bool onlyStable, string expected)
+        {
+            var semVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "[1.0.0,2.0.0)" };
+
+            Assert.That(semVer.GetSuitVersion(onlyStable, method), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void GetSuitVersionTest36NoVersionInRange([Values] VersionSelectMethod method)
+        {
+            var semVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "[1.2.0,1.9.0]" };
+
+            Assert.Throws<InvalidOperationException>(() => semVer.GetSuitVersion(false, method));
+        }
+
+        [Test]
+        public void GetSuitVersionTest37SpecifiedVersion([Values] VersionSelectMethod method)
+        {
+            IEnumerable<string> selected = setVersion.Select(
+                version => new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "[" + version + "]" }
+                    .GetSuitVersion(false, method)
+            );
+
+            Assert.That(selected, Is.EqualTo(setVersion));
+        }
+
+        #endregion
+
         #region Test of IsAllowedVersion
 
         [Test]
