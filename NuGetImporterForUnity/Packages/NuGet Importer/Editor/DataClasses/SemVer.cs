@@ -24,8 +24,8 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         /// <para>与えられた許可されたバージョンを数学的表現に直して返す。</para>
         /// </summary>
         /// <param name="allowedVersion">
-        /// <para>Interval notation for specifying version ranges in NuGet. Null or empty means any version.<see cref="https://docs.microsoft.com/en-us/nuget/concepts/package-versioning#version-ranges"/></para>
-        /// <para>NuGetで用いられるバージョン範囲を指定するために間隔表記。nullか空文字のときは、すべてのバージョンを表す。<see cref="https://docs.microsoft.com/ja-jp/nuget/concepts/package-versioning#version-ranges"/></para>
+        /// <para>Interval notation for specifying version ranges in NuGet. Null or empty means any version.<see href="https://docs.microsoft.com/en-us/nuget/concepts/package-versioning#version-ranges"/></para>
+        /// <para>NuGetで用いられるバージョン範囲を指定するために間隔表記。nullか空文字のときは、すべてのバージョンを表す。<see href="https://docs.microsoft.com/ja-jp/nuget/concepts/package-versioning#version-ranges"/></para>
         /// </param>
         /// <returns>
         /// <para>Mathematical representation</para>
