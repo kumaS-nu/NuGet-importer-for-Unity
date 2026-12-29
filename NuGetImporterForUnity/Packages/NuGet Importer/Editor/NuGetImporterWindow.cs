@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 using kumaS.NuGetImporter.Editor.DataClasses;
@@ -160,24 +159,26 @@ namespace kumaS.NuGetImporter.Editor
         [MenuItem("NuGet Importer/Check update", false, 5)]
         private static async void CheckUpdate()
         {
-            var client = new HttpClient();
-            HttpResponseMessage response =
-                await client.GetAsync("https://github.com/kumaS-nu/NuGet-importer-for-Unity/releases");
+            string latestVersion;
             try
             {
-                response.EnsureSuccessStatusCode();
+                using var client = new HttpClient();
+                // The GitHub API rejects requests without a User-Agent.
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("NuGetImporterForUnity");
+                var responseText =
+                    await client.GetStringAsync("https://api.github.com/repos/kumaS-nu/NuGet-importer-for-Unity/releases");
+                latestVersion = GitHubReleaseList.GetHighestVersion(responseText);
             }
-            catch (Exception)
+            catch (Exception e)
             {
-                EditorUtility.DisplayDialog("NuGet importer", "An error occer when getting release page.", "OK");
+                EditorUtility.DisplayDialog(
+                    "NuGet importer",
+                    "An error occurred while getting the latest version.\n" + e.Message,
+                    "OK"
+                );
                 return;
             }
 
-            var text = await response.Content.ReadAsStringAsync();
-            var matches = Regex.Matches(text, @"NuGetImporterForUnity\.(?<version>\d+\.\d+\.\d+)\.zip");
-            var versions = (from Match match in matches select match.Groups["version"].Value).ToList();
-
-            var latestVersion = SemVer.SortVersion(versions)[0];
             Version thisVersion = typeof(NuGetImporterWindow).Assembly.GetName().Version;
             EditorUtility.DisplayDialog(
                 "NuGet importer",
@@ -187,7 +188,7 @@ namespace kumaS.NuGetImporter.Editor
                 + thisVersion.Minor
                 + "."
                 + thisVersion.Revision
-                + ".\n Lastest version is "
+                + ".\n Latest version is "
                 + latestVersion,
                 "OK"
             );
