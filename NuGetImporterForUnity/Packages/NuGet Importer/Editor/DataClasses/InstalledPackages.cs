@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Xml.Serialization;
 
 namespace kumaS.NuGetImporter.Editor.DataClasses
 {
@@ -10,6 +11,12 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
     [System.Xml.Serialization.XmlRootAttribute("packages", Namespace = "", IsNullable = false)]
     public partial class InstalledPackages
     {
+        /// <value>
+        /// <para>Serializer for the package list files. It is configured here because it also needs to support the files of version 4.x, whose attribute names start with an uppercase letter.</para>
+        /// <para>パッケージ一覧のファイル用のシリアライザ。属性名が大文字で始まる version 4 系のファイルにも対応する必要があるので、ここで設定する。</para>
+        /// </value>
+        internal static readonly XmlSerializer Serializer = CreateSerializer();
+
         private List<Package> _packageField;
 
         /// <remarks/>
@@ -18,6 +25,37 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         {
             get => _packageField;
             set => _packageField = value;
+        }
+
+        private static XmlSerializer CreateSerializer()
+        {
+            var serializer = new XmlSerializer(typeof(InstalledPackages));
+            serializer.UnknownAttribute += ReadAttributeOfVersion4;
+            return serializer;
+        }
+
+        private static void ReadAttributeOfVersion4(object sender, XmlAttributeEventArgs e)
+        {
+            if (!(e.ObjectBeingDeserialized is Package package))
+            {
+                return;
+            }
+
+            switch (e.Attr.Name)
+            {
+                case "ID":
+                    package.ID = e.Attr.Value;
+                    break;
+                case "Version":
+                    package.Version = e.Attr.Value;
+                    break;
+                case "TargetFramework":
+                    package.TargetFramework = e.Attr.Value;
+                    break;
+                case "AllowedVersions":
+                    package.AllowedVersions = e.Attr.Value;
+                    break;
+            }
         }
     }
 
@@ -34,7 +72,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         private string _targetFrameworkField;
 
         /// <remarks/>
-        [System.Xml.Serialization.XmlAttributeAttribute()]
+        [System.Xml.Serialization.XmlAttributeAttribute("id")]
         public string ID
         {
             get => _idField;
@@ -42,7 +80,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         }
 
         /// <remarks/>
-        [System.Xml.Serialization.XmlAttributeAttribute()]
+        [System.Xml.Serialization.XmlAttributeAttribute("version")]
         public string Version
         {
             get => VersionField.SelectedVersion;
@@ -50,7 +88,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         }
 
         /// <remarks/>
-        [System.Xml.Serialization.XmlAttributeAttribute()]
+        [System.Xml.Serialization.XmlAttributeAttribute("targetFramework")]
         public string TargetFramework
         {
             get => _targetFrameworkField;
@@ -58,7 +96,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         }
 
         /// <remarks/>
-        [System.Xml.Serialization.XmlAttributeAttribute()]
+        [System.Xml.Serialization.XmlAttributeAttribute("allowedVersions")]
         public string AllowedVersions
         {
             get => VersionField.AllowedVersion;

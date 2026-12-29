@@ -16,7 +16,7 @@ namespace kumaS.NuGetImporter.Editor
 {
     internal abstract class PackageControllerBase
     {
-        private readonly XmlSerializer serializer = new XmlSerializer(typeof(InstalledPackages));
+        private readonly XmlSerializer serializer = InstalledPackages.Serializer;
 
         private readonly string[] deleteDirectories =
         {

@@ -24,7 +24,7 @@ namespace kumaS.NuGetImporter.Editor
     public static partial class PackageManager
     {
         private static bool working = false;
-        private static readonly XmlSerializer serializer = new XmlSerializer(typeof(InstalledPackages));
+        private static readonly XmlSerializer serializer = InstalledPackages.Serializer;
 
         private static string ProjectSettingsPath { get => DataPath.Replace("Assets", "ProjectSettings"); }
         private static string PackagePath { get => Path.Combine(DataPath, "packages.config"); }
