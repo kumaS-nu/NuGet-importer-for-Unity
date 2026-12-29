@@ -545,69 +545,75 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         }
 
         /// <summary>
-        /// <para>Compare version</para>
+        /// <para>Compare versions by the same rules as NuGet. Omitted numbers are 0, build metadata is ignored, and pre-release labels are case-insensitive.</para>
+        /// <para>NuGetと同じ規則でバージョンを比較する。省略された数字は0とみなし、ビルドメタデータは無視し、プレリリースのラベルは大文字と小文字を区別しない。</para>
         /// </summary>
         /// <param name="compareVersion">compare version</param>
         /// <param name="baseVersion">base version</param>
         /// <returns>If compareVersion is newer version than baseVersion, return positive number. If baseVersion is newer version than compareVersion, return negative number. If both are same version, return 0.</returns>
         private static int CompareVersion(IReadOnlyList<string> compareVersion, IReadOnlyList<string> baseVersion)
         {
-            var minLength = compareVersion.Count < baseVersion.Count ? compareVersion.Count : baseVersion.Count;
-            for (var i = 0; i < minLength; i++)
+            var compareWithoutMetadata = string.Join(".", compareVersion).Split('+')[0];
+            var baseWithoutMetadata = string.Join(".", baseVersion).Split('+')[0];
+
+            // Only the first hyphen separates the numbers from the labels. The labels can also contain hyphens.
+            var splitedCompare = compareWithoutMetadata.Split('-', 2);
+            var splitedBase = baseWithoutMetadata.Split('-', 2);
+
+            var numberDiff = CompareIdentifiers(PadNumbers(splitedCompare[0]), PadNumbers(splitedBase[0]));
+            if (numberDiff != 0)
             {
-                var splitedCompare = compareVersion[i].Split('+').First().Split('-');
-                var splitedBase = baseVersion[i].Split('+').First().Split('-');
-                var isNumberCompare = int.TryParse(splitedCompare.First(), out var c);
-                var isNumberBase = int.TryParse(splitedBase.First(), out var b);
-
-                switch (isNumberCompare)
-                {
-                    case true when isNumberBase:
-                        {
-                            if (c != b)
-                            {
-                                return c - b;
-                            }
-
-                            break;
-                        }
-                    case false when !isNumberBase:
-                        {
-                            var compare = string.CompareOrdinal(splitedCompare[0], splitedBase[0]);
-                            if (compare != 0)
-                            {
-                                return compare;
-                            }
-
-                            break;
-                        }
-                    default: return isNumberBase ? 1 : -1;
-                }
-
-                if (splitedCompare.Length >= 2 && splitedBase.Length >= 2)
-                {
-                    var compare = string.CompareOrdinal(splitedCompare[1], splitedBase[1]);
-                    if (compare != 0)
-                    {
-                        return compare;
-                    }
-                }
-                else
-                {
-                    if (splitedCompare.Length >= 2)
-                    {
-                        return -1;
-                    }
-
-                    if (splitedBase.Length >= 2)
-                    {
-                        return 1;
-                    }
-                }
+                return numberDiff;
             }
 
-            var lengthDiff = compareVersion.Count - baseVersion.Count;
-            return lengthDiff < 0 ? -1 : lengthDiff > 0 ? 1 : 0;
+            var isCompareStable = splitedCompare.Length == 1;
+            var isBaseStable = splitedBase.Length == 1;
+            if (isCompareStable || isBaseStable)
+            {
+                // A stable version is newer than the pre-release versions of the same numbers.
+                return isCompareStable.CompareTo(isBaseStable);
+            }
+
+            var compareLabels = splitedCompare[1].Split('.');
+            var baseLabels = splitedBase[1].Split('.');
+            var labelDiff = CompareIdentifiers(compareLabels, baseLabels);
+            return labelDiff != 0 ? labelDiff : compareLabels.Length - baseLabels.Length;
+        }
+
+        private static IEnumerable<string> PadNumbers(string numbers)
+        {
+            // NuGet versions have up to four numbers.
+            return numbers.Split('.').Concat(Enumerable.Repeat("0", 4)).Take(4);
+        }
+
+        /// <summary>
+        /// <para>Compare identifiers in order and return the first difference. When the lengths differ, the extra identifiers are not compared, so the caller must handle the difference in length.</para>
+        /// <para>識別子を先頭から順に比較し、最初の差を返す。長さが違うとき、余った識別子は比較しないので、長さの違いは呼び出し元で扱う必要がある。</para>
+        /// </summary>
+        private static int CompareIdentifiers(IEnumerable<string> compareIdentifiers, IEnumerable<string> baseIdentifiers)
+        {
+            return compareIdentifiers
+                .Zip(baseIdentifiers, (compareIdentifier, baseIdentifier) => (compareIdentifier, baseIdentifier))
+                .Select(pair => CompareIdentifier(pair.compareIdentifier, pair.baseIdentifier))
+                .FirstOrDefault(diff => diff != 0);
+        }
+
+        private static int CompareIdentifier(string compareIdentifier, string baseIdentifier)
+        {
+            var isNumberCompare = int.TryParse(compareIdentifier, out var compareNumber);
+            var isNumberBase = int.TryParse(baseIdentifier, out var baseNumber);
+            if (isNumberCompare && isNumberBase)
+            {
+                return compareNumber.CompareTo(baseNumber);
+            }
+
+            if (isNumberCompare != isNumberBase)
+            {
+                // Numbers are older than strings.
+                return isNumberCompare ? -1 : 1;
+            }
+
+            return string.Compare(compareIdentifier, baseIdentifier, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

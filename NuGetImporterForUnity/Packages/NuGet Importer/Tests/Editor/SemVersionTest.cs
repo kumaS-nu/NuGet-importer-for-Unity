@@ -18,8 +18,15 @@ namespace kumaS.NuGetImporter.Editor.Tests
                 "1.0.0-beta",
                 "1.0.0-beta.2",
                 "1.0.0-beta.11",
+                "1.0.0-beta-23019",
+                "1.0.0-beta-23109",
+                "1.0.0-preview.8",
+                "1.0.0-preview.2-runtime",
                 "1.0.0-rc.1",
+                "1.0.0-RC1",
                 "1.0.0",
+                "2.0.0-9",
+                "2.0.0-10",
                 "2.0.0",
                 "2.1.0",
                 "2.1.1",
@@ -32,8 +39,15 @@ namespace kumaS.NuGetImporter.Editor.Tests
                 "2.1.1",
                 "2.1.0",
                 "2.0.0",
+                "2.0.0-10",
+                "2.0.0-9",
                 "1.0.0",
+                "1.0.0-RC1",
                 "1.0.0-rc.1",
+                "1.0.0-preview.2-runtime",
+                "1.0.0-preview.8",
+                "1.0.0-beta-23109",
+                "1.0.0-beta-23019",
                 "1.0.0-beta.11",
                 "1.0.0-beta.2",
                 "1.0.0-beta",
@@ -517,6 +531,16 @@ namespace kumaS.NuGetImporter.Editor.Tests
         {
             var semVer = new SemVer() { ExistVersion = setVersion.ToList(), AllowedVersion = "(1.0.0, 2.1.1]" };
             Assert.IsFalse(semVer.IsAllowedVersion(new List<string>() { "1", "0", "0-alpha" }));
+        }
+
+        [TestCase("1.0", "1.0.0")]
+        [TestCase("1.0.0", "1.0.0.0")]
+        [TestCase("1.0.0", "1.0.0+build.1")]
+        [TestCase("1.0.0-rc.1", "1.0.0-RC.1")]
+        public void IsAllowedVersionTreatsEquivalentNotationsAsSameVersion(string allowed, string version)
+        {
+            var semVer = new SemVer() { AllowedVersion = "[" + allowed + "]" };
+            Assert.IsTrue(semVer.IsAllowedVersion(version.Split('.').ToList()));
         }
 
         #endregion
