@@ -80,5 +80,17 @@ namespace kumaS.NuGetImporter.Editor.Tests
             yield return task2.AsEnumerator();
             Assert.That(true);
         }
+
+        [UnityTest]
+        public IEnumerator InitializeAPIEndPointDoesNotThrowAfterRequest()
+        {
+            NuGet.DeleteCache();
+            Task<DataClasses.SearchResult> task = NuGet.SearchPackage();
+            yield return task.AsEnumerator();
+            NuGet.InitializeAPIEndPoint();
+            var task1 = Task.Delay(1000);
+            yield return task1.AsEnumerator();
+            Assert.That(true);
+        }
     }
 }
