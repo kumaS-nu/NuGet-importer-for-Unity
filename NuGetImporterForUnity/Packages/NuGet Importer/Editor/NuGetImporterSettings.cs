@@ -278,13 +278,15 @@ namespace kumaS.NuGetImporter.Editor
             }
         }
 
+        // This should be a list of CaseInsensitiveString. Using string is a compromise for compatibility:
+        // JsonUtility saves CaseInsensitiveString as an object, so the IDs saved as strings so far would be lost.
         [SerializeField] private List<string> ignorePackages = default;
 
         /// <summary>
         /// <para>Ignore pacakges.</para>
         /// <para>無視するパッケージ。</para>
         /// </summary>
-        public List<string> IgnorePackages
+        public List<CaseInsensitiveString> IgnorePackages
         {
             get
             {
@@ -294,12 +296,13 @@ namespace kumaS.NuGetImporter.Editor
                     Save();
                 }
 
-                return new List<string>(ignorePackages);
+                return ignorePackages.Select(id => (CaseInsensitiveString)id).ToList();
             }
             set
             {
-                var changed = !ignorePackages.SequenceEqual(value);
-                ignorePackages = value;
+                List<string> ids = value.Select(id => id.ToString()).ToList();
+                var changed = !ignorePackages.SequenceEqual(ids);
+                ignorePackages = ids;
                 if (changed)
                 {
                     Save();

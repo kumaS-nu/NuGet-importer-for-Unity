@@ -17,9 +17,9 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
     {
         private static ApiCompatibilityLevel _profile;
 
-        private static IList<string> _packageIds;
+        private static IList<CaseInsensitiveString> _packageIds;
 
-        public static IList<string> PackageIds
+        public static IList<CaseInsensitiveString> PackageIds
         {
             get
             {
@@ -42,7 +42,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
                 var standardRef = playerAssembly.compiledAssemblyReferences
                                                 .Select(p => p.Replace("\\", "/"))
                                                 .Where(p => !p.StartsWith(projectPath))
-                                                .Select(Path.GetFileNameWithoutExtension)
+                                                .Select(p => (CaseInsensitiveString)Path.GetFileNameWithoutExtension(p))
                                                 .ToList();
                 _packageIds = standardRef.AsReadOnly();
             }

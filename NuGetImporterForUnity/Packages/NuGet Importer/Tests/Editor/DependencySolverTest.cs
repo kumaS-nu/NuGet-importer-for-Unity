@@ -3121,6 +3121,50 @@ namespace kumaS.NuGetImporter.Editor.Tests
         }
 
         [UnityTest]
+        public IEnumerator StandardLibraryInDifferentCaseIsNotRequired()
+        {
+            SetNoInstalled();
+            var library = StandardLibraries.PackageIds.Select(id => id.ToString())
+                                           .First(id => id != id.ToUpperInvariant())
+                                           .ToUpperInvariant();
+            NuGet.CatalogCache["O"] = MakeCatalog("O", new (string, string)[] { (library, "1.0.0"), ("A", "1.0.0") }, null, null);
+
+            Task<List<Package>> task = DependencySolver.FindRequiredPackages("O", "1.0.0", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(
+                task.Result,
+                new[]
+                {
+                    new Package { ID = "O", Version = "1.0.0" },
+                    new Package { ID = "A", Version = "1.0.0" }
+                }
+            );
+        }
+
+        [UnityTest]
+        public IEnumerator IgnoredPackageInDifferentCaseIsNotRequired()
+        {
+            SetNoInstalled();
+            Assume.That(NuGetImporterSettings.Instance.IgnorePackages.Contains("Microsoft.CSharp"));
+            NuGet.CatalogCache["P"] = MakeCatalog("P", new (string, string)[] { ("microsoft.csharp", "1.0.0"), ("A", "1.0.0") }, null, null);
+
+            Task<List<Package>> task = DependencySolver.FindRequiredPackages("P", "1.0.0", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(
+                task.Result,
+                new[]
+                {
+                    new Package { ID = "P", Version = "1.0.0" },
+                    new Package { ID = "A", Version = "1.0.0" }
+                }
+            );
+        }
+
+        [UnityTest]
         public IEnumerator VersionOfRootPackageInDifferentCaseCanBeChanged()
         {
             SetNoInstalled();

@@ -158,13 +158,13 @@ namespace kumaS.NuGetImporter.Editor
 
                 using (new EditorGUILayout.VerticalScope("Box"))
                 {
-                    List<string> ignorePackages = NuGetImporterSettings.Instance.IgnorePackages;
+                    List<CaseInsensitiveString> ignorePackages = NuGetImporterSettings.Instance.IgnorePackages;
                     using (var scrollView = new EditorGUILayout.ScrollViewScope(_scrollPos))
                     {
                         _scrollPos = scrollView.scrollPosition;
                         for (var i = 0; i < ignorePackages.Count; i++)
                         {
-                            ignorePackages[i] = GUILayout.TextField(ignorePackages[i]);
+                            ignorePackages[i] = GUILayout.TextField(ignorePackages[i].ToString());
                         }
                     }
 
