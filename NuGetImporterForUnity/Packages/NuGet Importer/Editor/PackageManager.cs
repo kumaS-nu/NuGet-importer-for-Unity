@@ -198,19 +198,32 @@ namespace kumaS.NuGetImporter.Editor
 
             if (installed.Package != null)
             {
-                IEnumerable<Task<Catalog>> tasks = installed.Package.Select(pkg => NuGet.GetCatalog(pkg.ID));
-                Catalog[] catalogs = await Task.WhenAll(tasks);
-                lock (installedCatalog)
-                {
-                    foreach (Catalog catalog in catalogs)
-                    {
-                        installedCatalog[catalog.nuget_id] = catalog;
-                    }
-                }
+                await LoadInstalledCatalogs();
             }
 
             PackageReadyState.SetReady();
             NuGetImporterWindow.Initialize();
+        }
+
+        /// <summary>
+        /// <para>Get the catalogs of the installed packages, and register them by package ID.</para>
+        /// <para>インストールされているパッケージのカタログを取得し、パッケージIDをキーにして登録する。</para>
+        /// </summary>
+        /// <returns>
+        /// <para>Task</para>
+        /// </returns>
+        internal static async Task LoadInstalledCatalogs()
+        {
+            (string id, Catalog catalog)[] catalogs = await Task.WhenAll(
+                installed.Package.Select(async package => (package.ID, await NuGet.GetCatalog(package.ID)))
+            );
+            lock (installedCatalog)
+            {
+                foreach ((var id, Catalog catalog) in catalogs)
+                {
+                    installedCatalog[id] = catalog;
+                }
+            }
         }
 
         private static async Task RebootProcessAsync()
