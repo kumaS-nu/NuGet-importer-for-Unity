@@ -358,8 +358,14 @@ namespace kumaS.NuGetImporter.Editor
                         var id = Guid.NewGuid();
                         Task task = GetContent(packageName, version, fileName, fileStream);
                         WorkingTask.Add(id, task);
-                        await task;
-                        WorkingTask.Remove(id);
+                        try
+                        {
+                            await task;
+                        }
+                        finally
+                        {
+                            WorkingTask.Remove(id);
+                        }
                     }
                 }
             }
@@ -379,10 +385,17 @@ namespace kumaS.NuGetImporter.Editor
             {
                 try
                 {
-                    HttpResponseMessage response = await _client.GetAsync(_packageBaseAddress + packageName.ToLowerInvariant() + "/" + version.ToLowerInvariant() + "/" + fileName + ".nupkg", HttpCompletionOption.ResponseHeadersRead);
-                    using (Stream responseStream = await response.Content.ReadAsStreamAsync())
+                    using (HttpResponseMessage response = await _client.GetAsync(_packageBaseAddress + packageName.ToLowerInvariant() + "/" + version.ToLowerInvariant() + "/" + fileName + ".nupkg", HttpCompletionOption.ResponseHeadersRead))
                     {
-                        await CopyWithProgress(packageName, response.Content.Headers.ContentLength.GetValueOrDefault(), responseStream, fileStream);
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            throw new HttpRequestException($"Failed to download {packageName} {version}. The server returned {(int)response.StatusCode} ({response.ReasonPhrase}).");
+                        }
+
+                        using (Stream responseStream = await response.Content.ReadAsStreamAsync())
+                        {
+                            await CopyWithProgress(packageName, response.Content.Headers.ContentLength.GetValueOrDefault(), responseStream, fileStream);
+                        }
                     }
                     break;
                 }

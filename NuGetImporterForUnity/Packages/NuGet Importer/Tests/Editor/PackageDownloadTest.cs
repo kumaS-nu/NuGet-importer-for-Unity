@@ -116,6 +116,41 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(NuGet.TryGetDownloadingProgress(PackageName, out _, out _), Is.False);
         }
 
+        [UnityTest]
+        public IEnumerator ErrorResponseIsThrownWithThePackageAndTheStatusCode()
+        {
+            SetResponses(_ => CreateErrorResponse(HttpStatusCode.NotFound));
+            Task download = NuGet.GetPackage(PackageName, Version, _saveDirectory);
+            yield return download.AsEnumerator(false);
+            Exception exception = download.Exception?.InnerException;
+            Assert.That(exception, Is.TypeOf<HttpRequestException>());
+            Assert.That(exception.Message, Does.Contain(PackageName).And.Contain(Version).And.Contain("404"));
+        }
+
+        [UnityTest]
+        public IEnumerator SavedFileIsTheSameAsTheResponseAfterRetryingFromAnErrorResponse()
+        {
+            Assume.That(NuGetImporterSettings.Instance.RetryLimit, Is.GreaterThan(0));
+            SetResponses(count => count == 0 ? CreateErrorResponse(HttpStatusCode.ServiceUnavailable) : CreateResponse(new ChunkedStream()));
+            Task download = NuGet.GetPackage(PackageName, Version, _saveDirectory);
+            yield return download.AsEnumerator();
+            Assert.That(File.ReadAllBytes(SavedFile), Is.EqualTo(PackageContent));
+        }
+
+        [UnityTest]
+        public IEnumerator TimeoutCanBeChangedAndPackageCanBeDownloadedAfterFailing()
+        {
+            SetResponseBodies(_ => new ChunkedStream(failAt: 0));
+            Task failure = NuGet.GetPackage(PackageName, Version, _saveDirectory);
+            yield return failure.AsEnumerator(false);
+            Assert.That(failure.IsFaulted, Is.True);
+
+            yield return NuGet.SetTimeout(TimeSpan.FromSeconds(100)).AsEnumerator();
+            SetResponseBodies(_ => new ChunkedStream());
+            yield return NuGet.GetPackage(PackageName, Version, _saveDirectory).AsEnumerator();
+            Assert.That(File.ReadAllBytes(SavedFile), Is.EqualTo(PackageContent));
+        }
+
         private static byte[] CreatePackageContent()
         {
             var content = new byte[200000];
@@ -129,24 +164,43 @@ namespace kumaS.NuGetImporter.Editor.Tests
         /// </param>
         private static void SetResponseBodies(Func<int, Stream> getBody)
         {
-            NuGet._client = new HttpClient(new StubHandler(getBody));
+            SetResponses(count => CreateResponse(getBody(count)));
+        }
+
+        /// <param name="getResponse">
+        /// <para>Returns the response. The argument is the number of requests before this one.</para>
+        /// <para>応答を返す。引数は、それまでのリクエストの回数。</para>
+        /// </param>
+        private static void SetResponses(Func<int, HttpResponseMessage> getResponse)
+        {
+            NuGet._client = new HttpClient(new StubHandler(getResponse));
+        }
+
+        private static HttpResponseMessage CreateResponse(Stream body)
+        {
+            var content = new StreamContent(body);
+            content.Headers.ContentLength = PackageContent.Length;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }
+
+        private static HttpResponseMessage CreateErrorResponse(HttpStatusCode statusCode)
+        {
+            return new HttpResponseMessage(statusCode) { Content = new StringContent("<Error />") };
         }
 
         private sealed class StubHandler : HttpMessageHandler
         {
-            private readonly Func<int, Stream> _getBody;
+            private readonly Func<int, HttpResponseMessage> _getResponse;
             private int _requestCount;
 
-            internal StubHandler(Func<int, Stream> getBody)
+            internal StubHandler(Func<int, HttpResponseMessage> getResponse)
             {
-                _getBody = getBody;
+                _getResponse = getResponse;
             }
 
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
-                var content = new StreamContent(_getBody(_requestCount++));
-                content.Headers.ContentLength = PackageContent.Length;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+                return Task.FromResult(_getResponse(_requestCount++));
             }
         }
 
