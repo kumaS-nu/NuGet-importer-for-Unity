@@ -92,5 +92,30 @@ namespace kumaS.NuGetImporter.Editor.Tests
         {
             Assert.That(LibrarySelection.Select(files, FrameworkName.TARGET).SelectedFolder, Is.EqualTo(expected));
         }
+
+        [Test]
+        public void FoldersOtherThanFrameworksAreUsedInUnityFolder()
+        {
+            var files = new[]
+            {
+                "lib/unity/Editor/A.cs", "lib/unity/net46/A.dll", "lib/unity/netstandard2.0/A.dll", "lib/unity/x64/A.dll"
+            };
+
+            LibrarySelection library = LibrarySelection.Select(files, StandardFirst);
+
+            Assert.That(library.SelectedFolder, Is.EqualTo("lib/unity/netstandard2.0"));
+            Assert.That(library.UnusedFolders, Is.EqualTo(new[] { "lib/unity/net46" }));
+        }
+
+        [Test]
+        public void AllFoldersAreUsedInUnityFolderDividedByPlatform()
+        {
+            var files = new[] { "lib/netstandard2.0/A.dll", "lib/unity/Android/A.dll", "lib/unity/Windows-x64/A.dll" };
+
+            LibrarySelection library = LibrarySelection.Select(files, StandardFirst);
+
+            Assert.That(library.SelectedFolder, Is.Empty);
+            Assert.That(library.UnusedFolders, Is.EqualTo(new[] { "lib/netstandard2.0" }));
+        }
     }
 }

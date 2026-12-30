@@ -10,8 +10,8 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
     /// <para>パッケージの lib の下のフォルダーのうち、どれをプロジェクトで使うか。</para>
     /// </summary>
     /// <remarks>
-    /// <para>The framework folders have the same libraries for different frameworks, so only one of them is used. All folders directly under lib are framework folders, except lib/unity. If there is lib/unity, it is used instead of the framework folders directly under lib.</para>
-    /// <para>フレームワークごとのフォルダーには、同じライブラリの、フレームワーク別の版が入っているので、1つだけを使う。lib 直下のフォルダーは、lib/unity を除いて、すべてフレームワークごとのフォルダーである。lib/unity があれば、lib 直下のフレームワークごとのフォルダーの代わりに lib/unity を使う。</para>
+    /// <para>The framework folders have the same libraries for different frameworks, so only one of them is used. All folders directly under lib are framework folders, except lib/unity. If there is lib/unity, it is used instead of the framework folders directly under lib. In lib/unity, folders whose names are not frameworks, such as Editor and folders for each platform, do not have the same libraries for different frameworks, so all of them are used.</para>
+    /// <para>フレームワークごとのフォルダーには、同じライブラリの、フレームワーク別の版が入っているので、1つだけを使う。lib 直下のフォルダーは、lib/unity を除いて、すべてフレームワークごとのフォルダーである。lib/unity があれば、lib 直下のフレームワークごとのフォルダーの代わりに lib/unity を使う。lib/unity の中で名前がフレームワークでないフォルダー（Editor やプラットフォームごとのフォルダーなど）は、フレームワーク別の版ではないので、すべて使う。</para>
     /// </remarks>
     internal sealed class LibrarySelection
     {
@@ -83,7 +83,9 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
             );
             string[] frameworkFolders = unityFolder == null
                 ? folders
-                : GetFoldersIn(unityFolder, files);
+                : GetFoldersIn(unityFolder, files)
+                  .Where(folder => FrameworkName.ALLFLATPLATFORM.Contains(Path.GetFileName(folder)))
+                  .ToArray();
 
             var selectedFolder = targetFrameworks
                                  .Select(name => frameworkFolders.FirstOrDefault(folder => Path.GetFileName(folder) == name))

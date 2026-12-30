@@ -236,15 +236,16 @@ namespace kumaS.NuGetImporter.Editor
             }
 
             var nativePath = Path.Combine(extractPath, "runtimes");
-            IEnumerable<string> directories = Directory.GetDirectories(extractPath)
-                                                       .Select(path => Path.GetFileName(path).ToLowerInvariant());
-            if (directories.Any(dir => dir == "unity") && Directory.Exists(nativePath))
+            if (Directory.Exists(nativePath))
             {
-                MoveDirectory(nativePath, extractPath, nugetPackagePath);
-            }
-            else if (Directory.Exists(nativePath))
-            {
-                NativeProcess(nativePath, nugetPackagePath, extractPath);
+                if (HasNativeForUnity(extractPath, nativePath))
+                {
+                    MoveDirectory(nativePath, extractPath, nugetPackagePath);
+                }
+                else
+                {
+                    NativeProcess(nativePath, nugetPackagePath, extractPath);
+                }
             }
 
             AnalyzerProcess(extractPath, nugetPackagePath);
@@ -293,6 +294,52 @@ namespace kumaS.NuGetImporter.Editor
             {
                 DeleteDirectory(managedPath);
             }
+        }
+
+        /// <summary>
+        /// <para>Whether the package has native plugins for Unity, which are used instead of the ones in runtimes.</para>
+        /// <para>runtimes のネイティブプラグインの代わりに使う、Unity 用のネイティブプラグインがあるか。</para>
+        /// </summary>
+        /// <param name="extractPath">
+        /// <para>The path on which the package was extracted.</para>
+        /// <para>パッケージが展開されたパス。</para>
+        /// </param>
+        /// <param name="nativePath">
+        /// <para>Path of runtimes in the package. The directory must exist.</para>
+        /// <para>パッケージの runtimes のパス。ディレクトリが存在している必要がある。</para>
+        /// </param>
+        /// <returns>
+        /// <para>True if the package has the Unity folder, or if lib/unity has a file with the same name as a native plugin in runtimes.</para>
+        /// <para>パッケージに Unity フォルダーがあるとき、または runtimes のネイティブプラグインと同じ名前のファイルが lib/unity にあるとき、true。</para>
+        /// </returns>
+        internal static bool HasNativeForUnity(string extractPath, string nativePath)
+        {
+            if (GetUnityDirectories(extractPath).Any())
+            {
+                return true;
+            }
+
+            // lib/unity can have only managed libraries, so check that it has the same plugins as runtimes.
+            IEnumerable<string> nativeNames = Directory.GetDirectories(nativePath)
+                                                       .Select(platform => Path.Combine(platform, "native"))
+                                                       .Where(Directory.Exists)
+                                                       .SelectMany(GetAllFileNames);
+            return GetUnityDirectories(Path.Combine(extractPath, "lib")).SelectMany(GetAllFileNames)
+                                                                        .Intersect(nativeNames)
+                                                                        .Any();
+        }
+
+        private static IEnumerable<string> GetUnityDirectories(string path)
+        {
+            return Directory.Exists(path)
+                ? Directory.GetDirectories(path)
+                           .Where(directory => Path.GetFileName(directory).Equals("unity", StringComparison.OrdinalIgnoreCase))
+                : Enumerable.Empty<string>();
+        }
+
+        private static IEnumerable<string> GetAllFileNames(string path)
+        {
+            return Directory.GetFiles(path, "*", SearchOption.AllDirectories).Select(Path.GetFileName);
         }
 
         private void LocalizeDirectoryProcess(string nugetPackagePath, string extractPath, string localizePath)
