@@ -1,0 +1,87 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+using kumaS.NuGetImporter.Editor.DataClasses;
+
+using NUnit.Framework;
+
+using UnityEditor;
+
+namespace kumaS.NuGetImporter.Editor.Tests
+{
+    public class LibrarySelectionTest
+    {
+        private static readonly List<string> StandardFirst =
+            FrameworkName.STANDARD2_1.Concat(FrameworkName.NET4_8).ToList();
+
+        private static readonly List<string> NetFrameworkFirst =
+            FrameworkName.NET4_8.Concat(FrameworkName.STANDARD2_1).ToList();
+
+        [Test]
+        public void OneFrameworkIsSelectedInOrderOfPriority()
+        {
+            var files = new[] { "lib/net10.0/A.dll", "lib/net40/A.dll", "lib/net462/A.dll", "lib/netstandard2.0/A.dll" };
+
+            LibrarySelection standard = LibrarySelection.Select(files, StandardFirst);
+            LibrarySelection netFramework = LibrarySelection.Select(files, NetFrameworkFirst);
+
+            Assert.That(standard.SelectedFolder, Is.EqualTo("lib/netstandard2.0"));
+            Assert.That(standard.UnusedFolders, Is.EquivalentTo(new[] { "lib/net10.0", "lib/net40", "lib/net462" }));
+            Assert.That(netFramework.SelectedFolder, Is.EqualTo("lib/net462"));
+        }
+
+        [Test]
+        public void UnityFolderIsUsedInsteadOfFrameworks()
+        {
+            var files = new[] { "lib/netstandard2.0/A.dll", "lib/Unity/net40/A.dll", "lib/Unity/net46/A.dll" };
+
+            LibrarySelection library = LibrarySelection.Select(files, StandardFirst);
+
+            Assert.That(library.SelectedFolder, Is.EqualTo("lib/Unity/net46"));
+            Assert.That(library.UnusedFolders, Is.EquivalentTo(new[] { "lib/netstandard2.0", "lib/Unity/net40" }));
+        }
+
+        [Test]
+        public void SelectFromDirectoryUsesFilesInExtractedPackage()
+        {
+            var packageDirectory = FileUtil.GetUniqueTempPathInProject();
+            try
+            {
+                foreach (var folder in new[] { "net40", "netstandard2.0" })
+                {
+                    var directory = Path.Combine(packageDirectory, "lib", folder);
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllText(Path.Combine(directory, "A.dll"), "");
+                }
+
+                LibrarySelection library = LibrarySelection.SelectFromDirectory(packageDirectory, StandardFirst);
+
+                Assert.That(library.SelectedFolder, Is.EqualTo("lib/netstandard2.0"));
+                Assert.That(library.UnusedFolders, Is.EqualTo(new[] { "lib/net40" }));
+            }
+            finally
+            {
+                Directory.Delete(packageDirectory, true);
+            }
+        }
+
+        [TestCase("net40", "net40")]
+        [TestCase(".NETFramework4.0", ".NETFramework4.0")]
+        public void GetTargetWithFirstPutsSupportedFrameworkFirst(string framework, string expected)
+        {
+            List<string> targets = FrameworkName.GetTargetWithFirst(framework);
+
+            Assert.That(targets.Take(2), Does.Contain(expected));
+            Assert.That(targets, Is.EquivalentTo(FrameworkName.TARGET));
+        }
+
+        [TestCase("net10.0")]
+        [TestCase("")]
+        [TestCase(null)]
+        public void GetTargetWithFirstDoesNotChangeOrderForUnsupportedFramework(string framework)
+        {
+            Assert.That(FrameworkName.GetTargetWithFirst(framework), Is.EqualTo(FrameworkName.TARGET));
+        }
+    }
+}

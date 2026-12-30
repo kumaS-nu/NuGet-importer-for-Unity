@@ -273,147 +273,26 @@ namespace kumaS.NuGetImporter.Editor
             string managedPath
         )
         {
-            List<string[]> frameworkDictionary = FrameworkName.ALLPLATFORM;
-            var targetFramework = frameworkDictionary.FirstOrDefault(f => f.Contains(package.TargetFramework));
-            List<string> frameworkList = FrameworkName.TARGET;
+            LibrarySelection library = LibrarySelection.SelectFromDirectory(
+                extractPath,
+                FrameworkName.GetTargetWithFirst(package.TargetFramework)
+            );
+            package.TargetFramework = Path.GetFileName(library.SelectedFolder);
 
-            if (targetFramework == default)
+            foreach (var folder in library.UnusedFolders)
             {
-                targetFramework = frameworkDictionary.First(dic => dic.Contains(frameworkList.First()));
+                DeleteDirectory(Path.Combine(extractPath, folder));
             }
 
-            (var leftPath, var framework) = SelectManagedDirectory(managedPath, targetFramework, frameworkList);
-            package.TargetFramework = framework;
-
-            LocalizeDirectoryProcess(nugetPackagePath, extractPath, leftPath);
+            if (library.SelectedFolder != "")
+            {
+                LocalizeDirectoryProcess(nugetPackagePath, extractPath, Path.Combine(extractPath, library.SelectedFolder));
+            }
 
             if (!Directory.GetDirectories(managedPath).Any() && !Directory.GetFiles(managedPath).Any())
             {
                 DeleteDirectory(managedPath);
             }
-        }
-
-        /// <summary>
-        /// <para>Delete just the right framework, leaving only the directory.</para>
-        /// <para>ちょうどよいフレームワークをディレクトリのみ残して消す。</para>
-        /// </summary>
-        /// <param name="managedPath">
-        /// <para>Directory where managed plugins are located.</para>
-        /// <para>マネージドプラグインがあるディレクトリ。</para>
-        /// </param>
-        /// <param name="targetFramework">
-        /// <para>Package target framework.</para>
-        /// <para>パッケージのターゲットフレームワーク。</para>
-        /// </param>
-        /// <param name="frameworkList">
-        /// <para>List of frameworks available for Unity.</para>
-        /// <para>Unityで利用可能なフレームワーク一覧。</para>
-        /// </param>
-        /// <returns>
-        /// <para>Paths left.Just the right framework.</para>
-        /// <para>残したパス。ちょうどよいフレームワーク。</para>
-        /// </returns>
-        private (string path, string framework) SelectManagedDirectory(
-            string managedPath,
-            string[] targetFramework,
-            List<string> frameworkList
-        )
-        {
-            ICollection<string> forUnityPath = Directory.GetDirectories(managedPath)
-                                                        .Where(p => Path.GetFileName(p).ToLowerInvariant() == "unity")
-                                                        .ToArray();
-            if (forUnityPath.Any())
-            {
-                (var suit, List<string> remove) = GetSuitFramework(
-                    forUnityPath.First(),
-                    targetFramework,
-                    frameworkList
-                );
-                remove.AddRange(
-                    Directory.GetDirectories(managedPath).Where(p => Path.GetFileName(p).ToLowerInvariant() != "unity")
-                );
-                foreach (var r in remove)
-                {
-                    DeleteDirectory(r);
-                }
-
-                return (forUnityPath.First(), suit);
-            }
-
-            {
-                (var suit, List<string> remove) = GetSuitFramework(managedPath, targetFramework, frameworkList);
-                foreach (var r in remove)
-                {
-                    DeleteDirectory(r);
-                }
-
-                return (Path.Combine(managedPath, suit), suit);
-            }
-        }
-
-        /// <summary>
-        /// <para>Get just the right framework.</para>
-        /// <para>ちょうどよいフレームワークを取得。</para>
-        /// </summary>
-        /// <param name="frameworkDir">
-        /// <para>Directory where the framework is located.</para>
-        /// <para>フレームワークがあるディレクトリ。</para>
-        /// </param>
-        /// <param name="targetFramework">
-        /// <para>Package target framework.</para>
-        /// <para>パッケージのターゲットフレームワーク。</para>
-        /// </param>
-        /// <param name="frameworkList">
-        /// <para>List of frameworks available for Unity.</para>
-        /// <para>Unityで利用可能なフレームワーク一覧。</para>
-        /// </param>
-        /// <returns>
-        /// <para>Just the right framework.Directory to be removed.</para>
-        /// <para>ちょうどよいフレームワーク。取り除くディレクトリ。</para>
-        /// </returns>
-        private (string suit, List<string> removes) GetSuitFramework(
-            string frameworkDir,
-            string[] targetFramework,
-            List<string> frameworkList
-        )
-        {
-            var removes = new List<string>();
-            var frameworkPaths = Directory.GetDirectories(frameworkDir);
-            ICollection<string> target =
-                frameworkPaths.Where(framework => targetFramework.Contains(Path.GetFileName(framework))).ToArray();
-            if (target.Any())
-            {
-                removes.AddRange(frameworkPaths);
-                removes.Remove(target.First());
-                return (Path.GetFileName(target.First()), removes);
-            }
-
-            var priority = int.MaxValue;
-            var suit = "";
-            foreach (var framework in Directory.GetDirectories(frameworkDir))
-            {
-                var frameworkName = Path.GetFileName(framework);
-                if (!frameworkList.Contains(frameworkName))
-                {
-                    removes.Add(framework);
-                }
-                else if (frameworkList.IndexOf(frameworkName) < priority)
-                {
-                    if (priority != int.MaxValue)
-                    {
-                        removes.Add(suit);
-                    }
-
-                    priority = frameworkList.IndexOf(frameworkName);
-                    suit = framework;
-                }
-                else
-                {
-                    removes.Add(framework);
-                }
-            }
-
-            return (Path.GetFileName(suit), removes);
         }
 
         private void LocalizeDirectoryProcess(string nugetPackagePath, string extractPath, string localizePath)
