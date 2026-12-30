@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -12,11 +11,9 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
     /// <para>Repair the specified package.</para>
     /// <para>指定されたパッケージを修復する。</para>
     /// </summary>
-    internal sealed class FixSpecifiedPackage : OperatePackage
+    internal sealed class FixSpecifiedPackage : RepairOperation
     {
         private readonly string id;
-
-        protected override string FinishMessage { get => "The repair finished."; }
 
         public FixSpecifiedPackage(string packageId, bool confirm = true)
         {
@@ -48,13 +45,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 );
             }
 
-            return await ManipulatePackages(
-                controlledPackages.Root,
-                fixPackage,
-                fixPackage,
-                controlledPackages,
-                operateLock
-            );
+            return await Repair(fixPackage, controlledPackages, operateLock);
         }
     }
 }

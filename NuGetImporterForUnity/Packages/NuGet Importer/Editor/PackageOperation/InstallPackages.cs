@@ -52,19 +52,11 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                                .Where(req => controlledPackages.Root.Any(root => root.ID == req.ID))
                                .Concat(requiredPackages.Where(req => req.ID == _id))
                                .ToArray();
-            var installPackages = requiredPackages.Where(
-                                                      package => !controlledPackages.Installed.Any(
-                                                          install => install.ID == package.ID
-                                                                     && install.Version == package.Version
-                                                      )
-                                                  )
-                                                  .ToArray();
-            var deletePackages = controlledPackages.Installed.Where(
-                                                       install => requiredPackages.Any(
-                                                           dep => dep.ID == install.ID
-                                                                  && dep.Version != install.Version
-                                                       )
-                                                   )
+            var installPackages = requiredPackages.Where(package => !controlledPackages.IsInstalled(package)).ToArray();
+
+            // Delete all entries of the packages to be installed, including duplicates.
+            var deletePackages = controlledPackages.Installed
+                                                   .Where(installed => installPackages.Any(install => install.ID == installed.ID))
                                                    .ToArray();
 
             OperationResult? incompatible = await CheckCompatibility(installPackages);

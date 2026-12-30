@@ -136,7 +136,12 @@ namespace kumaS.NuGetImporter.Editor
                 )
             );
 
-            return CreateDeleteNativeProcess(nativeDirectory.ToArray(), nativeNugetDirectory.ToArray());
+            // On Windows, the command stops before restarting Unity if a directory to delete does not exist.
+            // Duplicate entries of a package can share a directory, or have no directory.
+            return CreateDeleteNativeProcess(
+                nativeDirectory.Distinct().Where(Directory.Exists).ToArray(),
+                nativeNugetDirectory.Distinct().Where(Directory.Exists).ToArray()
+            );
         }
 
         /// <summary>
