@@ -65,15 +65,29 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
     [System.Xml.Serialization.XmlTypeAttribute(AnonymousType = true)]
     public class Package
     {
-        private string _idField;
+        private CaseInsensitiveString _idField;
 
         [System.Xml.Serialization.XmlIgnore] public SemVer VersionField = new SemVer();
 
         private string _targetFrameworkField;
 
-        /// <remarks/>
+        /// <value>
+        /// <para>ID as text for the package list files. It is public only because XmlSerializer requires it. Use <see cref="ID"/> instead.</para>
+        /// <para>パッケージ一覧のファイルに保存するためのIDの文字列。XmlSerializerが必要とするので公開している。代わりに<see cref="ID"/>を使うこと。</para>
+        /// </value>
         [System.Xml.Serialization.XmlAttributeAttribute("id")]
-        public string ID
+        public string SerializedId
+        {
+            get => _idField.ToString();
+            set => _idField = value;
+        }
+
+        /// <value>
+        /// <para>Package ID. NuGet does not distinguish uppercase and lowercase letters in it.</para>
+        /// <para>パッケージのID。NuGetは大文字と小文字を区別しない。</para>
+        /// </value>
+        [System.Xml.Serialization.XmlIgnore]
+        public CaseInsensitiveString ID
         {
             get => _idField;
             set => _idField = value;

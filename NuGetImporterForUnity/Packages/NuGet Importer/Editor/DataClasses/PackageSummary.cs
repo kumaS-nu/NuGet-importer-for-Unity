@@ -7,7 +7,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
 {
     public class PackageSummary
     {
-        public string PackageId { get; private set; }
+        public CaseInsensitiveString PackageId { get; private set; }
         public string Title { get; private set; }
         public Texture2D Image { get; private set; }
         public string InstalledVersion { get; set; }

@@ -271,12 +271,16 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         /// <summary>
-        /// <para>Display the package information as a GUI.</para>
-        /// <para>パッケージ情報をGUIとして表示する。</para>
+        /// <para>Display the installed package as a GUI.</para>
+        /// <para>インストールされているパッケージをGUIとして表示する。</para>
         /// </summary>
-        /// <param name="data">
-        /// <para>Package infomation.</para>
-        /// <para>パッケージ情報。</para>
+        /// <param name="package">
+        /// <para>Installed package.</para>
+        /// <para>インストールされているパッケージ。</para>
+        /// </param>
+        /// <param name="catalog">
+        /// <para>Catalog of the package. If it is null or does not have the installed version, only the ID and the version are displayed.</para>
+        /// <para>パッケージのカタログ。nullのときと、インストールされているバージョンが無いときは、IDとバージョンだけを表示する。</para>
         /// </param>
         /// <param name="bold">
         /// <para>Bold GUIStyle.</para>
@@ -290,16 +294,12 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Whether the package is selected.</para>
         /// <para>選択されたパッケージかどうか。</para>
         /// </param>
-        /// <param name="installedVersion">
-        /// <para>Installed version.</para>
-        /// <para>インストールされているバージョン。</para>
-        /// </param>
         internal static void ToGUI(
-            this Catalog data,
+            this Package package,
+            Catalog catalog,
             GUIStyle bold,
             NuGetImporterWindow window,
-            bool selected,
-            string installedVersion
+            bool selected
         )
         {
             var sizeScale = window.position.width / 1920;
@@ -309,8 +309,7 @@ namespace kumaS.NuGetImporter.Editor
                 GUI.color = Color.cyan;
             }
 
-            Catalogentry catalogEntry =
-                data.GetAllCatalogEntry().Where(catalog => catalog.version == installedVersion).First();
+            Catalogentry catalogEntry = catalog?.FindEntry(package.Version);
             using (var scope = new EditorGUILayout.HorizontalScope(
                        "Box",
                        GUILayout.MinHeight(150),
@@ -323,7 +322,7 @@ namespace kumaS.NuGetImporter.Editor
                 {
                     if (scope.rect.Contains(currentEvent.mousePosition))
                     {
-                        window.UpdateSelected(data);
+                        _ = window.UpdateSelected(package);
                     }
                 }
 
@@ -334,7 +333,7 @@ namespace kumaS.NuGetImporter.Editor
                     {
                         GUILayout.FlexibleSpace();
                         EditorGUILayout.LabelField(
-                            new GUIContent(data.icon),
+                            new GUIContent(catalog?.icon),
                             GUILayout.Width(128 * sizeScale),
                             GUILayout.Height(128 * sizeScale)
                         );
@@ -348,20 +347,31 @@ namespace kumaS.NuGetImporter.Editor
                 {
                     using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandWidth(true)))
                     {
-                        GUILayoutExtention.WrapedLabel(catalogEntry.id, 24);
+                        GUILayoutExtention.WrapedLabel(package.ID.ToString(), 24);
                     }
 
                     using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandWidth(true)))
                     {
-                        GUILayout.Label("Author : ", bold);
-                        GUILayout.Label(string.Join(", ", catalogEntry.authors));
+                        if (catalogEntry != null)
+                        {
+                            GUILayout.Label("Author : ", bold);
+                            GUILayout.Label(string.Join(", ", catalogEntry.authors));
+                        }
+
                         GUILayout.FlexibleSpace();
-                        GUILayout.Label("v" + installedVersion);
+                        GUILayout.Label("v" + package.Version);
                     }
 
-                    GUILayoutExtention.WrapedLabel(
-                        catalogEntry.summary == "" ? catalogEntry.description : catalogEntry.summary
-                    );
+                    if (catalogEntry == null)
+                    {
+                        GUILayoutExtention.WrapedLabel("The package information is not loaded.");
+                    }
+                    else
+                    {
+                        GUILayoutExtention.WrapedLabel(
+                            catalogEntry.summary == "" ? catalogEntry.description : catalogEntry.summary
+                        );
+                    }
                 }
             }
         }
@@ -603,7 +613,7 @@ namespace kumaS.NuGetImporter.Editor
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        GUILayoutExtention.WrapedLabel(summary.PackageId, 24);
+                        GUILayoutExtention.WrapedLabel(summary.PackageId.ToString(), 24);
                     }
 
                     using (new EditorGUILayout.HorizontalScope())
@@ -630,7 +640,7 @@ namespace kumaS.NuGetImporter.Editor
                                     tasks.Add(
                                         PackageOperation(
                                             PackageManager.InstallPackageAsync(
-                                                summary.PackageId,
+                                                summary.PackageId.ToString(),
                                                 summary.SelectedVersion,
                                                 onlyStable,
                                                 method
@@ -644,7 +654,7 @@ namespace kumaS.NuGetImporter.Editor
                                 {
                                     tasks.Add(
                                         PackageOperation(
-                                            PackageManager.FixPackageAsync(summary.PackageId, false),
+                                            PackageManager.FixPackageAsync(summary.PackageId.ToString(), false),
                                             window,
                                             summary.PackageId
                                         )
@@ -655,7 +665,7 @@ namespace kumaS.NuGetImporter.Editor
                                     tasks.Add(
                                         PackageOperation(
                                             PackageManager.ChangePackageVersionAsync(
-                                                summary.PackageId,
+                                                summary.PackageId.ToString(),
                                                 summary.SelectedVersion,
                                                 onlyStable,
                                                 method
@@ -673,7 +683,7 @@ namespace kumaS.NuGetImporter.Editor
                                 {
                                     tasks.Add(
                                         PackageOperation(
-                                            PackageManager.UninstallPackagesAsync(summary.PackageId, onlyStable),
+                                            PackageManager.UninstallPackagesAsync(summary.PackageId.ToString(), onlyStable),
                                             window,
                                             summary.PackageId
                                         )
@@ -683,7 +693,7 @@ namespace kumaS.NuGetImporter.Editor
                         }
                     }
 
-                    List<string> ignores = NuGetImporterSettings.Instance.IgnorePackages;
+                    List<CaseInsensitiveString> ignores = NuGetImporterSettings.Instance.IgnorePackages;
                     var isIgnore = ignores.Contains(summary.PackageId);
                     GUILayout.Space(2);
                     isIgnore = GUILayout.Toggle(isIgnore, "Mark as ignore package");
@@ -715,12 +725,12 @@ namespace kumaS.NuGetImporter.Editor
         private static async Task PackageOperation(
             Task<OperationResult> operation,
             NuGetImporterWindow window,
-            string packageId
+            CaseInsensitiveString packageId
         )
         {
             OperationResult result = await operation;
             EditorUtility.DisplayDialog("NuGet  importer", result.Message, "OK");
-            await window.UpdateInstalledList();
+            await window.UpdateInstalledIcons();
             await window.UpdateSelected(packageId);
         }
 

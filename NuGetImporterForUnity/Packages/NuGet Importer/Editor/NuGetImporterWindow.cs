@@ -63,7 +63,6 @@ namespace kumaS.NuGetImporter.Editor
 
         private readonly string[] _selectedLabel = { "Search packages", "Installed packages" };
 
-        private List<Catalog> _catalogs = new List<Catalog>();
         private readonly List<Datum> _searchPackages = new List<Datum>();
         private PackageSummary _summary;
         private Catalog _detail;
@@ -223,7 +222,7 @@ namespace kumaS.NuGetImporter.Editor
                     NuGetImporterSettings.Instance.Method
                 );
                 EditorUtility.DisplayDialog("NuGet  importer", result.Message, "OK");
-                await UpdateInstalledList();
+                await UpdateInstalledIcons();
                 if (_summary != null && _summary.PackageId != null && _summary.PackageId != "")
                 {
                     await UpdateSelected(_summary.PackageId);
@@ -263,7 +262,7 @@ namespace kumaS.NuGetImporter.Editor
         /// <returns>
         /// <para>Task</para>
         /// </returns>
-        internal async Task UpdateSelected(string packageId)
+        internal async Task UpdateSelected(CaseInsensitiveString packageId)
         {
             if (_selected == 0)
             {
@@ -282,13 +281,12 @@ namespace kumaS.NuGetImporter.Editor
             }
             else
             {
-                ICollection<Catalog> pkg =
-                    _catalogs.Where(catalog => catalog.items[0].items[0].catalogEntry.id == packageId).ToList();
-                if (pkg.Any())
+                Package package = PackageManager.Installed.Package.FirstOrDefault(installed => installed.ID == packageId);
+                if (package != null)
                 {
                     _progress = 0.25f;
                     _progressText = "Getting package deteal";
-                    UpdateSelected(pkg.First());
+                    await UpdateSelected(package);
                 }
                 else
                 {
@@ -341,24 +339,33 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Update selected package infomation.</para>
         /// <para>選択されたパッケージ情報（右側の画面のやつ）を更新する。</para>
         /// </summary>
-        /// <param name="data">
-        /// <para>Selected package catalog.</para>
-        /// <para>選択されたパッケージのカタログ。</para>
+        /// <param name="package">
+        /// <para>Selected installed package. If its catalog was not obtained at startup, it is obtained here.</para>
+        /// <para>選択されたインストール済みのパッケージ。起動時にカタログを取得できていなければ、ここで取得する。</para>
         /// </param>
-        internal void UpdateSelected(Catalog data)
+        /// <returns>
+        /// <para>Task</para>
+        /// </returns>
+        internal async Task UpdateSelected(Package package)
         {
-            if (_summary == null)
+            try
             {
-                _isAddedSummary = true;
-            }
+                if (!PackageManager.InstalledCatalog.TryGetValue(package.ID, out Catalog catalog))
+                {
+                    catalog = await NuGet.GetCatalog(package.ID.ToString());
+                }
 
-            var package =
-                PackageManager.Installed.Package.Where(package => package.ID == data.items[0].items[0].catalogEntry.id)
-                              .ToArray();
-            if (package.Any())
+                if (_summary == null)
+                {
+                    _isAddedSummary = true;
+                }
+
+                _summary = new PackageSummary(catalog, package.Version);
+                _detail = catalog;
+            }
+            catch (Exception e)
             {
-                _summary = new PackageSummary(data, package.First().Version);
-                _detail = data;
+                Debug.LogException(e);
             }
 
             Repaint();
@@ -379,26 +386,11 @@ namespace kumaS.NuGetImporter.Editor
                 _progressText = "Getting package list";
                 if (_selected == 1)
                 {
-                    Task tasks = UpdateInstalledList();
-                    _progress = 0.5f;
-                    _progressText = "Organizing datas";
-
-                    // Asynchronous is only fetching images, so the catalog are all available. So, we can filter the catalog here.
-                    _catalogs = _catalogs.Where(
-                                             catalog => catalog.items[0]
-                                                               .items[0]
-                                                               .catalogEntry.id.IndexOf(
-                                                                   _inputText,
-                                                                   StringComparison.CurrentCultureIgnoreCase
-                                                               )
-                                                        >= 0
-                                         )
-                                         .ToList();
                     _searchPackages.Clear();
-                    Repaint();
-                    _progress = 0.75f;
+                    _progress = 0.5f;
                     _progressText = "Getting icons";
-                    await Task.WhenAll(tasks);
+                    Repaint();
+                    await UpdateInstalledIcons();
                     _progress = 1;
                     _progressText = "Finish";
                     Repaint();
@@ -437,8 +429,6 @@ namespace kumaS.NuGetImporter.Editor
                         {
                             return;
                         }
-
-                        _catalogs.Clear();
                     }
 
                     Repaint();
@@ -459,39 +449,46 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         /// <summary>
-        /// <para>Update the information of installed packages in the Window.</para>
-        /// <para>ウィンドウのインストールされたパッケージの情報を更新する。</para>
+        /// <para>Update the icons of installed packages in the Window.</para>
+        /// <para>ウィンドウのインストールされたパッケージのアイコンを更新する。</para>
         /// </summary>
         /// <returns>
         /// <para>Task</para>
         /// </returns>
-        internal async Task UpdateInstalledList()
+        internal async Task UpdateInstalledIcons()
         {
-            var tasks = new List<Task>();
-            lock (PackageManager.installedCatalog)
-            {
-                lock (_catalogs)
-                {
-                    _catalogs.Clear();
-
-                    foreach (KeyValuePair<string, Catalog> catalog in PackageManager.installedCatalog)
-                    {
-                        _catalogs.Add(catalog.Value);
-                        var package = PackageManager.Installed.Package.Where(
-                                                        package => package.ID
-                                                                   == catalog.Value.items[0].items[0].catalogEntry.id
-                                                    )
-                                                    .ToList();
-                        if (package.Any())
-                        {
-                            tasks.Add(catalog.Value.GetIcon(package.First().Version));
-                        }
-                    }
-                }
-            }
-
-            await Task.WhenAll(tasks);
+            await Task.WhenAll(
+                PackageManager.Installed.Package.Select(
+                    package => PackageManager.InstalledCatalog.TryGetValue(package.ID, out Catalog catalog)
+                               && catalog.FindEntry(package.Version) != null
+                        ? catalog.GetIcon(package.Version)
+                        : Task.CompletedTask
+                )
+            );
             Repaint();
+        }
+
+        /// <summary>
+        /// <para>Get the packages whose ID contains the given text. Uppercase and lowercase letters are not distinguished.</para>
+        /// <para>IDに与えられた文字列を含むパッケージを取得する。大文字と小文字は区別しない。</para>
+        /// </summary>
+        /// <param name="packages">
+        /// <para>Packages to be filtered.</para>
+        /// <para>絞り込むパッケージ。</para>
+        /// </param>
+        /// <param name="text">
+        /// <para>Text to search for. All packages match an empty text.</para>
+        /// <para>探す文字列。空文字のときは、すべてのパッケージが該当する。</para>
+        /// </param>
+        /// <returns>
+        /// <para>Packages whose ID contains the text.</para>
+        /// <para>IDに文字列を含むパッケージ。</para>
+        /// </returns>
+        internal static IEnumerable<Package> FilterPackages(IEnumerable<Package> packages, string text)
+        {
+            return packages.Where(
+                package => package.ID.ToString().IndexOf(text, StringComparison.CurrentCultureIgnoreCase) >= 0
+            );
         }
 
         /// <summary>
@@ -580,23 +577,16 @@ namespace kumaS.NuGetImporter.Editor
                     }
                     else
                     {
-                        if (PackageManager.Installed.Package != null)
+                        if (PackageManager.Installed?.Package != null)
                         {
-                            foreach (Catalog catalog in _catalogs)
+                            foreach (Package package in FilterPackages(PackageManager.Installed.Package, _inputText))
                             {
-                                var id = catalog.items[0].items[0].catalogEntry.id;
-                                ICollection<Package> installedPkg =
-                                    PackageManager.Installed.Package.Where(package => package.ID == id).ToArray();
-                                if (installedPkg.Count != 1)
-                                {
-                                    GUIUtility.ExitGUI();
-                                }
-
-                                catalog.ToGUI(
+                                PackageManager.InstalledCatalog.TryGetValue(package.ID, out Catalog catalog);
+                                package.ToGUI(
+                                    catalog,
                                     bold,
                                     this,
-                                    _summary != null && _summary.PackageId == id,
-                                    installedPkg.First().Version
+                                    _summary != null && _summary.PackageId == package.ID
                                 );
                             }
                         }

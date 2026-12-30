@@ -15,7 +15,7 @@ namespace kumaS.NuGetImporter.Editor
         /// <inheritdoc/>
         internal override Task<string> InstallPath(Package package)
         {
-            return InstallPath(package.ID, package.Version);
+            return InstallPath(package.ID.ToString(), package.Version);
         }
 
         /// <inheritdoc/>

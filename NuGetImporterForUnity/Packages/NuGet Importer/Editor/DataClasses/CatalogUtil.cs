@@ -31,6 +31,23 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
 
             return catalogCache;
         }
+
+        /// <summary>
+        /// <para>Find the catalogEntry of the given version.</para>
+        /// <para>与えられたバージョンのcatalogEntryを探す。</para>
+        /// </summary>
+        /// <param name="version">
+        /// <para>Version.</para>
+        /// <para>バージョン。</para>
+        /// </param>
+        /// <returns>
+        /// <para>catalogEntry. Null if the catalog does not have the version.</para>
+        /// <para>catalogEntry。カタログにそのバージョンが無いときはnull。</para>
+        /// </returns>
+        internal Catalogentry FindEntry(string version)
+        {
+            return GetAllCatalogEntry().FirstOrDefault(entry => entry.version == version);
+        }
     }
 
     public partial class Catalogentry

@@ -132,11 +132,16 @@ namespace kumaS.NuGetImporter.Editor
             IEnumerable<string> nativeNugetDirectory = natives.Select(
                 package => Path.Combine(
                     PackageManager.DataPath.Replace("Assets", "NuGet"),
-                    package.ID.ToLowerInvariant() + "." + package.Version.ToLowerInvariant()
+                    package.ID.ToString().ToLowerInvariant() + "." + package.Version.ToLowerInvariant()
                 )
             );
 
-            return CreateDeleteNativeProcess(nativeDirectory.ToArray(), nativeNugetDirectory.ToArray());
+            // On Windows, the command stops before restarting Unity if a directory to delete does not exist.
+            // Duplicate entries of a package can share a directory, or have no directory.
+            return CreateDeleteNativeProcess(
+                nativeDirectory.Distinct().Where(Directory.Exists).ToArray(),
+                nativeNugetDirectory.Distinct().Where(Directory.Exists).ToArray()
+            );
         }
 
         /// <summary>
@@ -188,13 +193,13 @@ namespace kumaS.NuGetImporter.Editor
         protected async Task ExtractPackageAsync(Package package)
         {
             var extractPath = await PathSolver.InstallPath(package);
-            var nupkgName = package.ID.ToLowerInvariant() + "." + package.Version.ToLowerInvariant() + ".nupkg";
+            var nupkgName = package.ID.ToString().ToLowerInvariant() + "." + package.Version.ToLowerInvariant() + ".nupkg";
             var tempPath = PackageManager.DataPath.Replace("Assets", "Temp");
             var downloadPath = Path.Combine(tempPath, nupkgName);
             var nugetPath = PackageManager.DataPath.Replace("Assets", "NuGet");
             var nugetPackagePath = Path.Combine(
                 nugetPath,
-                package.ID.ToLowerInvariant() + "." + package.Version.ToLowerInvariant()
+                package.ID.ToString().ToLowerInvariant() + "." + package.Version.ToLowerInvariant()
             );
 
             if (File.Exists(downloadPath))
@@ -202,7 +207,7 @@ namespace kumaS.NuGetImporter.Editor
                 File.Delete(downloadPath);
             }
 
-            await NuGet.GetPackage(package.ID, package.Version, tempPath);
+            await NuGet.GetPackage(package.ID.ToString(), package.Version, tempPath);
             if (!Directory.Exists(nugetPath))
             {
                 Directory.CreateDirectory(nugetPath);
@@ -496,7 +501,7 @@ namespace kumaS.NuGetImporter.Editor
             var path = await PathSolver.InstallPath(package);
             var nugetPackagePath = Path.Combine(
                 PackageManager.DataPath.Replace("Assets", "NuGet"),
-                package.ID.ToLowerInvariant() + "." + package.Version.ToLowerInvariant()
+                package.ID.ToString().ToLowerInvariant() + "." + package.Version.ToLowerInvariant()
             );
             var tasks = new List<Task>
             {

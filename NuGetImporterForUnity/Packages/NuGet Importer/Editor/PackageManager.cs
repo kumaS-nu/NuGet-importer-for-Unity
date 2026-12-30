@@ -61,7 +61,7 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Catalogs of installed packages.</para>
         /// <para>インストールされているパッケージのカタログ。</para>
         /// </value>
-        internal static readonly Dictionary<string, Catalog> installedCatalog = new Dictionary<string, Catalog>();
+        internal static readonly Dictionary<CaseInsensitiveString, Catalog> installedCatalog = new Dictionary<CaseInsensitiveString, Catalog>();
 
         /// <value>
         /// <para>Path to install. 0:UPM・1:Assets/Plugins</para>
@@ -95,7 +95,7 @@ namespace kumaS.NuGetImporter.Editor
 
         public static ReadOnlyControlledPackages ControlledPackages => controlledPackages.Clone();
 
-        public static IReadOnlyDictionary<string, Catalog> InstalledCatalog => installedCatalog;
+        public static IReadOnlyDictionary<CaseInsensitiveString, Catalog> InstalledCatalog => installedCatalog;
 
         /// <summary>
         /// <para>Thread-safe Application.dataPath.</para>
@@ -198,19 +198,32 @@ namespace kumaS.NuGetImporter.Editor
 
             if (installed.Package != null)
             {
-                IEnumerable<Task<Catalog>> tasks = installed.Package.Select(pkg => NuGet.GetCatalog(pkg.ID));
-                Catalog[] catalogs = await Task.WhenAll(tasks);
-                lock (installedCatalog)
-                {
-                    foreach (Catalog catalog in catalogs)
-                    {
-                        installedCatalog[catalog.nuget_id] = catalog;
-                    }
-                }
+                await LoadInstalledCatalogs();
             }
 
             PackageReadyState.SetReady();
             NuGetImporterWindow.Initialize();
+        }
+
+        /// <summary>
+        /// <para>Get the catalogs of the installed packages, and register them by package ID.</para>
+        /// <para>インストールされているパッケージのカタログを取得し、パッケージIDをキーにして登録する。</para>
+        /// </summary>
+        /// <returns>
+        /// <para>Task</para>
+        /// </returns>
+        internal static async Task LoadInstalledCatalogs()
+        {
+            (CaseInsensitiveString id, Catalog catalog)[] catalogs = await Task.WhenAll(
+                installed.Package.Select(async package => (package.ID, await NuGet.GetCatalog(package.ID.ToString())))
+            );
+            lock (installedCatalog)
+            {
+                foreach ((var id, Catalog catalog) in catalogs)
+                {
+                    installedCatalog[id] = catalog;
+                }
+            }
         }
 
         private static async Task RebootProcessAsync()
@@ -239,7 +252,7 @@ namespace kumaS.NuGetImporter.Editor
                         {
                             if (EditorUtility.DisplayDialog(
                                     "NuGet importer",
-                                    "We find packages that are not installed. Do you install these packages?",
+                                    "Some packages are not installed, or have duplicate entries in packages.config. Do you want to repair them?",
                                     "Yes",
                                     "No"
                                 ))
@@ -436,10 +449,16 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Operation result.</para>
         /// <para>操作結果。</para>
         /// </returns>
-        public static Task<OperationResult> FixPackageAsync(string packageId, bool confirm = true)
+        public static async Task<OperationResult> FixPackageAsync(string packageId, bool confirm = true)
         {
             var operation = new FixSpecifiedPackage(packageId, confirm);
-            return operation.Execute();
+            OperationResult result = await operation.Execute();
+            if (result.State == OperationState.Success)
+            {
+                AlignRootPackages();
+            }
+
+            return result;
         }
 
         /// <summary>
@@ -454,10 +473,32 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Operation result.</para>
         /// <para>操作結果。</para>
         /// </returns>
-        public static Task<OperationResult> FixPackagesAsync(bool confirm = true)
+        public static async Task<OperationResult> FixPackagesAsync(bool confirm = true)
         {
             var operation = new FixPackages(confirm);
-            return operation.Execute();
+            OperationResult result = await operation.Execute();
+            if (result.State == OperationState.Success)
+            {
+                AlignRootPackages();
+            }
+
+            return result;
+        }
+
+        // A repair removes duplicates from the installed packages, so remove them from the root packages too.
+        // A root package that was not installed because it exists out of control is kept.
+        private static void AlignRootPackages()
+        {
+            Package[] rootPackages = rootPackage.Package
+                                                .GroupBy(root => root.ID)
+                                                .Select(
+                                                    group => installed.Package.FirstOrDefault(package => package.ID == group.Key)
+                                                             ?? group.First()
+                                                )
+                                                .ToArray();
+            rootPackage.Package.Clear();
+            rootPackage.Package.AddRange(rootPackages);
+            Save();
         }
 
         /// <summary>
@@ -543,8 +584,8 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         /// <summary>
-        /// <para>Check that the packages listed in package.config are installed.</para>
-        /// <para>package.configに記載されているパッケージがインストールされているか確認する。</para>
+        /// <para>Check that the packages listed in packages.config are installed, and have no duplicate entries.</para>
+        /// <para>packages.configに記載されているパッケージがインストールされていて、重複した記載が無いか確認する。</para>
         /// </summary>
         /// <param name="onlyStable">
         /// <para>Whether use only stable version.</para>
@@ -556,7 +597,7 @@ namespace kumaS.NuGetImporter.Editor
         /// </param>
         /// <returns>
         /// <para>Is need to fix?</para>
-        /// <para>全てインストールされておらず修復の必要があるか。</para>
+        /// <para>修復の必要があるか。</para>
         /// </returns>
         public static async Task<bool> IsNeedToFix()
         {
@@ -570,16 +611,32 @@ namespace kumaS.NuGetImporter.Editor
             try
             {
                 Load();
-                var correctlyInstalled = await Task.WhenAll(
-                    Installed.Package.Select(async pkg => await IsPackageCorrectlyInstalled(pkg))
-                );
-
-                return !correctlyInstalled.All(b => b);
+                Package[] brokenPackages = await FindBrokenPackages(controlledPackages);
+                return brokenPackages.Any();
             }
             finally
             {
                 working = false;
             }
+        }
+
+        /// <summary>
+        /// <para>Find the packages to repair: packages without a directory, and packages with duplicate entries in packages.config.</para>
+        /// <para>修復が必要なパッケージを探す。ディレクトリが無いものと、packages.configに重複して記載されているものが該当する。</para>
+        /// </summary>
+        /// <param name="packages">
+        /// <para>List of packages currently under control.</para>
+        /// <para>現在制御下にあるパッケージ一覧。</para>
+        /// </param>
+        /// <returns>
+        /// <para>Packages to repair. All of the duplicate entries are included.</para>
+        /// <para>修復が必要なパッケージ。重複した記載は、すべて含む。</para>
+        /// </returns>
+        internal static async Task<Package[]> FindBrokenPackages(ReadOnlyControlledPackages packages)
+        {
+            var isPlaced = await Task.WhenAll(packages.Installed.Select(IsPackageCorrectlyInstalled));
+            IEnumerable<Package> notPlaced = packages.Installed.Where((_, index) => !isPlaced[index]);
+            return notPlaced.Union(packages.GetDuplicates()).ToArray();
         }
 
         /// <summary>
@@ -749,7 +806,7 @@ namespace kumaS.NuGetImporter.Editor
                 }
                 else
                 {
-                    Catalog catalog = await NuGet.GetCatalog(package.ID);
+                    Catalog catalog = await NuGet.GetCatalog(package.ID.ToString());
                     installedCatalog[package.ID] = catalog;
                     packageAsmNames.managedList.Add(asm);
                 }
