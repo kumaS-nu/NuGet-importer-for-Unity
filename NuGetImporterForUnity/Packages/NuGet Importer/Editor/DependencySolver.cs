@@ -57,8 +57,8 @@ namespace kumaS.NuGetImporter.Editor
             VersionSelectMethod method = VersionSelectMethod.Suit
         )
         {
-            IEnumerable<(string packageId, string version)> packageList =
-                new List<(string packageId, string version)>() { (packageId, version) };
+            IEnumerable<(CaseInsensitiveString packageId, string version)> packageList =
+                new List<(CaseInsensitiveString packageId, string version)>() { (packageId, version) };
             packageList = packageList.Concat(controlledPackages.Root.Select(package => (id: package.ID, version: package.Version)));
             IEnumerable<Package> requiredPackages =
                 await GetInputedRequiredPackageList(packageList, onlyStable, method);
@@ -109,7 +109,7 @@ namespace kumaS.NuGetImporter.Editor
             VersionSelectMethod method = VersionSelectMethod.Suit
         )
         {
-            IEnumerable<(string packageId, string version)> packageList = controlledPackages.Root
+            IEnumerable<(CaseInsensitiveString packageId, string version)> packageList = controlledPackages.Root
                 .Where(package => package.ID != packageId)
                 .Select(package => (id: package.ID, version: package.Version));
             packageList = packageList.Append((packageId, version)).ToArray();
@@ -152,7 +152,7 @@ namespace kumaS.NuGetImporter.Editor
             VersionSelectMethod method = VersionSelectMethod.Suit
         )
         {
-            IEnumerable<(string packageId, string version)> packageList =
+            IEnumerable<(CaseInsensitiveString packageId, string version)> packageList =
                 controlledPackages.Root.Select(package => (id: package.ID, version: package.Version)).ToArray();
             IEnumerable<Package> requiredPackages =
                 await GetInputedRequiredPackageList(packageList, onlyStable, method);
@@ -198,17 +198,17 @@ namespace kumaS.NuGetImporter.Editor
             VersionSelectMethod method = VersionSelectMethod.Suit
         )
         {
-            IEnumerable<(string packageId, string version)> installed = controlledPackages.Root
+            IEnumerable<(CaseInsensitiveString packageId, string version)> installed = controlledPackages.Root
                 .Where(package => removePackageId != package.ID)
                 .Select(package => (id: package.ID, version: package.Version))
                 .ToArray();
             IEnumerable<DependencyNode> allPackages = await GetInputedDependencyList(installed, onlyStable, method);
-            IEnumerable<string> allPackagesName = allPackages.Select(package => package.PackageName);
+            IEnumerable<CaseInsensitiveString> allPackagesName = allPackages.Select(package => package.PackageName);
             return PackageManager.Installed.Package.Where(pkg => !allPackagesName.Contains(pkg.ID)).ToList();
         }
 
         private static async Task<IEnumerable<Package>> GetInputedRequiredPackageList(
-            IEnumerable<(string, string)> packages,
+            IEnumerable<(CaseInsensitiveString, string)> packages,
             bool onlyStable,
             VersionSelectMethod method
         )
@@ -229,14 +229,14 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         private static async Task<IEnumerable<DependencyNode>> GetInputedDependencyList(
-            IEnumerable<(string, string)> packages,
+            IEnumerable<(CaseInsensitiveString, string)> packages,
             bool onlyStable,
             VersionSelectMethod method
         )
         {
             var confirmedNode = new List<DependencyNode>();
             var tasks = new List<Task>();
-            var allNode = new Dictionary<string, List<DependencyNode>>();
+            var allNode = new Dictionary<CaseInsensitiveString, List<DependencyNode>>();
             List<string> targetFramework = FrameworkName.TARGET;
 
             // First, search for packages that may be necessary.
@@ -252,7 +252,7 @@ namespace kumaS.NuGetImporter.Editor
             await Task.WhenAll(tasks);
 
             // Find the package with the top-level dependency.
-            foreach (KeyValuePair<string, List<DependencyNode>> dic in allNode)
+            foreach (KeyValuePair<CaseInsensitiveString, List<DependencyNode>> dic in allNode)
             {
                 if (dic.Value.Count == 1 && dic.Value[0].DependedNode.Count == 0)
                 {
@@ -263,14 +263,14 @@ namespace kumaS.NuGetImporter.Editor
             // NuGet does not allow circular references, so we can always determine the package from the top-level dependency.
             while (confirmedNode.Count != allNode.Count)
             {
-                ICollection<string> confirmedPackage = confirmedNode.Select(package => package.PackageName).ToList();
+                ICollection<CaseInsensitiveString> confirmedPackage = confirmedNode.Select(package => package.PackageName).ToList();
                 var topNodes = confirmedNode.SelectMany(node => node.DependingNode)
                                             .GroupBy(node => node.PackageName)
                                             .Select(group => group.First())
                                             .Where(
                                                 node =>
                                                 {
-                                                    IEnumerable<string> topParent = node.DependedNode
+                                                    IEnumerable<CaseInsensitiveString> topParent = node.DependedNode
                                                         .Select(parent => parent.PackageName)
                                                         .Except(confirmedPackage);
                                                     return !topParent.Any()
@@ -336,13 +336,13 @@ namespace kumaS.NuGetImporter.Editor
         private static async Task FindDependency(
             DependencyNode node,
             List<string> targetFramework,
-            Dictionary<string, List<DependencyNode>> allNode,
+            Dictionary<CaseInsensitiveString, List<DependencyNode>> allNode,
             bool onlyStable,
             VersionSelectMethod method
         )
         {
             var tasks = new List<Task>();
-            Catalog catalog = await NuGet.GetCatalog(node.PackageName);
+            Catalog catalog = await NuGet.GetCatalog(node.PackageName.ToString());
             node.Version.ExistVersion = catalog.GetAllVersion();
             node.Version.SelectedVersion = node.Version.GetSuitVersion(onlyStable, method);
             lock (allNode)
@@ -447,7 +447,7 @@ namespace kumaS.NuGetImporter.Editor
             string allowedVersion,
             DependencyNode parent,
             List<string> targetFramework,
-            Dictionary<string, List<DependencyNode>> allNode,
+            Dictionary<CaseInsensitiveString, List<DependencyNode>> allNode,
             bool onlyStable,
             VersionSelectMethod method
         )
@@ -461,20 +461,20 @@ namespace kumaS.NuGetImporter.Editor
 
         private static void EnsureNoCircularReference(
             DependencyNode node,
-            string targetName = "",
+            CaseInsensitiveString targetName = default,
             List<string> log = null
         )
         {
-            if (targetName == "")
+            if (targetName == default)
             {
                 targetName = node.PackageName;
             }
 
-            log ??= new List<string>() { targetName };
+            log ??= new List<string>() { targetName.ToString() };
 
             foreach (DependencyNode depended in node.DependedNode)
             {
-                log.Add(depended.PackageName);
+                log.Add(depended.PackageName.ToString());
 
                 if (depended.PackageName == targetName)
                 {
@@ -488,7 +488,7 @@ namespace kumaS.NuGetImporter.Editor
             }
         }
 
-        private static void DeleteDependency(DependencyNode node, Dictionary<string, List<DependencyNode>> allNode)
+        private static void DeleteDependency(DependencyNode node, Dictionary<CaseInsensitiveString, List<DependencyNode>> allNode)
         {
             foreach (DependencyNode parent in node.DependedNode)
             {

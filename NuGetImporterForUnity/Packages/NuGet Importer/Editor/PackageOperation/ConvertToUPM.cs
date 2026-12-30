@@ -53,7 +53,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
                 _ = PackageManager.DownloadProgress(
                     0.5f,
-                    controlledPackages.Installed.Select(package => package.ID).ToArray()
+                    controlledPackages.Installed.Select(package => package.ID.ToString()).ToArray()
                 );
                 await install;
                 if (!install.IsFaulted)

@@ -38,7 +38,7 @@ namespace kumaS.NuGetImporter.Editor
 
             var managedPluginLists = _managedPluginList!.managedList.Where(
                                                             list => list.packageName
-                                                                    == package.ID.ToLowerInvariant()
+                                                                    == package.ID.ToString().ToLowerInvariant()
                                                                     + "."
                                                                     + package.Version
                                                                              .ToLowerInvariant()
@@ -85,7 +85,7 @@ namespace kumaS.NuGetImporter.Editor
             Task<string> task = PathSolver.InstallPath(package);
             await ExtractPackageAsync(package);
             var installPath = await task;
-            var asm = new PackageManagedPluginList { packageName = package.ID, fileNames = new List<string>() };
+            var asm = new PackageManagedPluginList { packageName = package.ID.ToString(), fileNames = new List<string>() };
             GetLoadableAsmInPackage(installPath, asm);
 
             if (!asm.fileNames.Intersect(loadedAsmName).Any())

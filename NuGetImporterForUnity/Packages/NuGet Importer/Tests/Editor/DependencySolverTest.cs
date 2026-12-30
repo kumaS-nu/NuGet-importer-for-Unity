@@ -47,6 +47,9 @@ namespace kumaS.NuGetImporter.Editor.Tests
         * K 2.0.0       →
         * -------------------------------------
         * M 1.0.0       → C (empty range)
+        * -------------------------------------
+        * N 1.0.0       → c 1.0.0    B 1.0.0
+        * (c is another spelling of C)
         */
 
         #region SetUp
@@ -100,6 +103,11 @@ namespace kumaS.NuGetImporter.Editor.Tests
                  new (string, string)[] { ("C", "") },
                  null, null
             ));
+            NuGet.CatalogCache.Add("N", MakeCatalog("N",
+                 new (string, string)[] { ("c", "1.0.0"), ("B", "1.0.0") },
+                 null, null
+            ));
+            NuGet.CatalogCache.Add("c", MakeCatalog("C", null, null, null));
         }
 
         private Catalog MakeCatalog(string id, (string id, string range)[] dependency1, (string id, string range)[] dependency1a, (string id, string range)[] dependency2)
@@ -3090,6 +3098,80 @@ namespace kumaS.NuGetImporter.Editor.Tests
 
         #endregion
 
+        #region Test of IDs that differ only in case
+
+        [UnityTest]
+        public IEnumerator DependenciesInDifferentCaseAreMerged()
+        {
+            SetNoInstalled();
+
+            Task<List<Package>> task = DependencySolver.FindRequiredPackages("N", "1.0.0", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(
+                task.Result,
+                new[]
+                {
+                    new Package { ID = "N", Version = "1.0.0" },
+                    new Package { ID = "B", Version = "1.0.0" },
+                    new Package { ID = "C", Version = "1.0.0" }
+                }
+            );
+        }
+
+        [UnityTest]
+        public IEnumerator VersionOfRootPackageInDifferentCaseCanBeChanged()
+        {
+            SetNoInstalled();
+            PackageManager.rootPackage.Package.Add(new Package { ID = "c", Version = "1.0.0" });
+
+            Task<List<Package>> task = DependencySolver.FindRequiredPackagesWhenChangeVersion("C", "2.0.0", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(task.Result, new[] { new Package { ID = "C", Version = "2.0.0" } });
+        }
+
+        [UnityTest]
+        public IEnumerator PackageInDifferentCaseCanBeRemoved()
+        {
+            SetNoInstalled();
+            PackageManager.installed.Package.Add(new Package { ID = "c", Version = "1.0.0" });
+            PackageManager.rootPackage.Package.Add(new Package { ID = "c", Version = "1.0.0" });
+
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(task.Result, new[] { new Package { ID = "c", Version = "1.0.0" } });
+        }
+
+        [UnityTest]
+        public IEnumerator DependencyInDifferentCaseIsNotRemoved()
+        {
+            SetNoInstalled();
+            PackageManager.installed.Package.AddRange(new[]
+            {
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "B", Version = "1.0.0" },
+                new Package { ID = "c", Version = "1.0.0" }
+            });
+            PackageManager.rootPackage.Package.AddRange(new[]
+            {
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "B", Version = "1.0.0" }
+            });
+
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(task.Result, new[] { new Package { ID = "A", Version = "1.0.0" } });
+        }
+
+        #endregion
+
         #region TearDown
 
         [OneTimeTearDown]
@@ -3103,8 +3185,8 @@ namespace kumaS.NuGetImporter.Editor.Tests
         private void IsEqual(IEnumerable<Package> condition, IEnumerable<Package> excepted)
         {
             Assert.That(condition.Count(), Is.EqualTo(excepted.Count()));
-            IEnumerable<(string id, string version)> conditionObjects = condition.Select(package => (id: package.ID, version: package.Version));
-            (string id, string version)[] exceptedObjects = excepted.Select(package => (id: package.ID, version: package.Version)).ToArray();
+            IEnumerable<(CaseInsensitiveString id, string version)> conditionObjects = condition.Select(package => (id: package.ID, version: package.Version));
+            (CaseInsensitiveString id, string version)[] exceptedObjects = excepted.Select(package => (id: package.ID, version: package.Version)).ToArray();
             Assert.That(conditionObjects, Is.EquivalentTo(exceptedObjects));
         }
 

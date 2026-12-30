@@ -78,7 +78,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
 
         private static void AssertAllAttributesAreRead(Package package)
         {
-            Assert.That(package.ID, Is.EqualTo("System.Memory"));
+            Assert.That(package.ID.ToString(), Is.EqualTo("System.Memory"));
             Assert.That(package.Version, Is.EqualTo("4.5.5"));
             Assert.That(package.TargetFramework, Is.EqualTo("netstandard2.0"));
             Assert.That(package.AllowedVersions, Is.EqualTo("[4.5.3, )"));

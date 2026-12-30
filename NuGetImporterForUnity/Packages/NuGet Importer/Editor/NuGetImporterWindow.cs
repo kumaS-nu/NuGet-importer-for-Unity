@@ -263,7 +263,7 @@ namespace kumaS.NuGetImporter.Editor
         /// <returns>
         /// <para>Task</para>
         /// </returns>
-        internal async Task UpdateSelected(string packageId)
+        internal async Task UpdateSelected(CaseInsensitiveString packageId)
         {
             if (_selected == 0)
             {
@@ -474,7 +474,7 @@ namespace kumaS.NuGetImporter.Editor
                 {
                     _catalogs.Clear();
 
-                    foreach (KeyValuePair<string, Catalog> catalog in PackageManager.installedCatalog)
+                    foreach (KeyValuePair<CaseInsensitiveString, Catalog> catalog in PackageManager.installedCatalog)
                     {
                         _catalogs.Add(catalog.Value);
                         var package = PackageManager.Installed.Package.Where(

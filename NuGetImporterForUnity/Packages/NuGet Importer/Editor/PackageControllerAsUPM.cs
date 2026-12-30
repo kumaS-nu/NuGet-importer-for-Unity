@@ -24,10 +24,10 @@ namespace kumaS.NuGetImporter.Editor
             InstallPackageAsync(Package package, IEnumerable<string> loadedAsmName)
         {
             Task<string> task = PathSolver.InstallPath(package);
-            Task<Catalog> task2 = NuGet.GetCatalog(package.ID);
+            Task<Catalog> task2 = NuGet.GetCatalog(package.ID.ToString());
             await ExtractPackageAsync(package);
             var installPath = await task;
-            var asm = new PackageManagedPluginList { packageName = package.ID, fileNames = new List<string>() };
+            var asm = new PackageManagedPluginList { packageName = package.ID.ToString(), fileNames = new List<string>() };
             GetLoadableAsmInPackage(installPath, asm);
             if (asm.fileNames.Intersect(loadedAsmName).Any())
             {

@@ -13,7 +13,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
     public class PackageManagerTest
     {
         private InstalledPackages _originalInstalled;
-        private KeyValuePair<string, Catalog>[] _originalInstalledCatalog;
+        private KeyValuePair<CaseInsensitiveString, Catalog>[] _originalInstalledCatalog;
 
         [SetUp]
         public void SetUp()
@@ -29,7 +29,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
         {
             PackageManager.installed = _originalInstalled;
             PackageManager.installedCatalog.Clear();
-            foreach (KeyValuePair<string, Catalog> catalog in _originalInstalledCatalog)
+            foreach (KeyValuePair<CaseInsensitiveString, Catalog> catalog in _originalInstalledCatalog)
             {
                 PackageManager.installedCatalog.Add(catalog.Key, catalog.Value);
             }
@@ -58,7 +58,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
 
             Assert.That(
                 PackageManager.InstalledCatalog,
-                Is.EquivalentTo(new Dictionary<string, Catalog> { { "Test.A", catalogA }, { "Test.B", catalogB } })
+                Is.EquivalentTo(new Dictionary<CaseInsensitiveString, Catalog> { { "Test.A", catalogA }, { "Test.B", catalogB } })
             );
         }
     }

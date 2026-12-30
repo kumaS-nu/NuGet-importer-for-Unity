@@ -61,7 +61,7 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Catalogs of installed packages.</para>
         /// <para>インストールされているパッケージのカタログ。</para>
         /// </value>
-        internal static readonly Dictionary<string, Catalog> installedCatalog = new Dictionary<string, Catalog>();
+        internal static readonly Dictionary<CaseInsensitiveString, Catalog> installedCatalog = new Dictionary<CaseInsensitiveString, Catalog>();
 
         /// <value>
         /// <para>Path to install. 0:UPM・1:Assets/Plugins</para>
@@ -95,7 +95,7 @@ namespace kumaS.NuGetImporter.Editor
 
         public static ReadOnlyControlledPackages ControlledPackages => controlledPackages.Clone();
 
-        public static IReadOnlyDictionary<string, Catalog> InstalledCatalog => installedCatalog;
+        public static IReadOnlyDictionary<CaseInsensitiveString, Catalog> InstalledCatalog => installedCatalog;
 
         /// <summary>
         /// <para>Thread-safe Application.dataPath.</para>
@@ -214,8 +214,8 @@ namespace kumaS.NuGetImporter.Editor
         /// </returns>
         internal static async Task LoadInstalledCatalogs()
         {
-            (string id, Catalog catalog)[] catalogs = await Task.WhenAll(
-                installed.Package.Select(async package => (package.ID, await NuGet.GetCatalog(package.ID)))
+            (CaseInsensitiveString id, Catalog catalog)[] catalogs = await Task.WhenAll(
+                installed.Package.Select(async package => (package.ID, await NuGet.GetCatalog(package.ID.ToString())))
             );
             lock (installedCatalog)
             {
@@ -762,7 +762,7 @@ namespace kumaS.NuGetImporter.Editor
                 }
                 else
                 {
-                    Catalog catalog = await NuGet.GetCatalog(package.ID);
+                    Catalog catalog = await NuGet.GetCatalog(package.ID.ToString());
                     installedCatalog[package.ID] = catalog;
                     packageAsmNames.managedList.Add(asm);
                 }

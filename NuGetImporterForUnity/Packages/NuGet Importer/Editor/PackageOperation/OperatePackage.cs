@@ -115,7 +115,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
         private static async Task<string> DescribeIncompatibility(Package package)
         {
-            var files = await NuGet.GetPackageFiles(package.ID, package.Version);
+            var files = await NuGet.GetPackageFiles(package.ID.ToString(), package.Version);
             if (files == null)
             {
                 // It cannot be judged here. If it is incompatible, a warning is logged when extracting the package.
@@ -260,7 +260,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                     controller
                 );
 
-                _ = PackageManager.DownloadProgress(0.5f, installPackages.Select(package => package.ID).ToArray());
+                _ = PackageManager.DownloadProgress(0.5f, installPackages.Select(package => package.ID.ToString()).ToArray());
                 skipped = await tasks;
                 if (tasks.IsFaulted)
                 {
@@ -381,7 +381,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
             foreach (Package installPackage in installPackages)
             {
-                Catalog catalog = await NuGet.GetCatalog(installPackage.ID);
+                Catalog catalog = await NuGet.GetCatalog(installPackage.ID.ToString());
                 Catalogentry catalogEntry =
                     catalog.GetAllCatalogEntry().First(entry => entry.version == installPackage.Version);
                 if (catalogEntry.requireLicenseAcceptance)

@@ -603,7 +603,7 @@ namespace kumaS.NuGetImporter.Editor
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        GUILayoutExtention.WrapedLabel(summary.PackageId, 24);
+                        GUILayoutExtention.WrapedLabel(summary.PackageId.ToString(), 24);
                     }
 
                     using (new EditorGUILayout.HorizontalScope())
@@ -630,7 +630,7 @@ namespace kumaS.NuGetImporter.Editor
                                     tasks.Add(
                                         PackageOperation(
                                             PackageManager.InstallPackageAsync(
-                                                summary.PackageId,
+                                                summary.PackageId.ToString(),
                                                 summary.SelectedVersion,
                                                 onlyStable,
                                                 method
@@ -644,7 +644,7 @@ namespace kumaS.NuGetImporter.Editor
                                 {
                                     tasks.Add(
                                         PackageOperation(
-                                            PackageManager.FixPackageAsync(summary.PackageId, false),
+                                            PackageManager.FixPackageAsync(summary.PackageId.ToString(), false),
                                             window,
                                             summary.PackageId
                                         )
@@ -655,7 +655,7 @@ namespace kumaS.NuGetImporter.Editor
                                     tasks.Add(
                                         PackageOperation(
                                             PackageManager.ChangePackageVersionAsync(
-                                                summary.PackageId,
+                                                summary.PackageId.ToString(),
                                                 summary.SelectedVersion,
                                                 onlyStable,
                                                 method
@@ -673,7 +673,7 @@ namespace kumaS.NuGetImporter.Editor
                                 {
                                     tasks.Add(
                                         PackageOperation(
-                                            PackageManager.UninstallPackagesAsync(summary.PackageId, onlyStable),
+                                            PackageManager.UninstallPackagesAsync(summary.PackageId.ToString(), onlyStable),
                                             window,
                                             summary.PackageId
                                         )
@@ -684,17 +684,17 @@ namespace kumaS.NuGetImporter.Editor
                     }
 
                     List<string> ignores = NuGetImporterSettings.Instance.IgnorePackages;
-                    var isIgnore = ignores.Contains(summary.PackageId);
+                    var isIgnore = ignores.Contains(summary.PackageId.ToString());
                     GUILayout.Space(2);
                     isIgnore = GUILayout.Toggle(isIgnore, "Mark as ignore package");
                     GUILayout.Space(EditorGUIUtility.singleLineHeight / 2);
                     if (isIgnore)
                     {
-                        ignores.Add(summary.PackageId);
+                        ignores.Add(summary.PackageId.ToString());
                     }
                     else
                     {
-                        ignores.Remove(summary.PackageId);
+                        ignores.Remove(summary.PackageId.ToString());
                     }
 
                     NuGetImporterSettings.Instance.IgnorePackages = ignores.Distinct().ToList();
@@ -715,7 +715,7 @@ namespace kumaS.NuGetImporter.Editor
         private static async Task PackageOperation(
             Task<OperationResult> operation,
             NuGetImporterWindow window,
-            string packageId
+            CaseInsensitiveString packageId
         )
         {
             OperationResult result = await operation;
