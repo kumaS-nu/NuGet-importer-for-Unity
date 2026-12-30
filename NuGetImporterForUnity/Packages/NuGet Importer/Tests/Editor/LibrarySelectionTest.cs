@@ -83,5 +83,14 @@ namespace kumaS.NuGetImporter.Editor.Tests
         {
             Assert.That(FrameworkName.GetTargetWithFirst(framework), Is.EqualTo(FrameworkName.TARGET));
         }
+
+        [TestCase("lib/net35", "lib/net20/A.dll", "lib/net35/A.dll")]
+        [TestCase("lib/net20", "lib/net20/A.dll", "lib/net10.0/A.dll")]
+        [TestCase("lib/net40", "lib/net35/A.dll", "lib/net40/A.dll")]
+        [TestCase("lib/netstandard1.0", "lib/net35/A.dll", "lib/netstandard1.0/A.dll")]
+        public void Net35AndNet20AreSelectedOnlyWithoutOtherUsableFrameworks(string expected, params string[] files)
+        {
+            Assert.That(LibrarySelection.Select(files, FrameworkName.TARGET).SelectedFolder, Is.EqualTo(expected));
+        }
     }
 }

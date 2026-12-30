@@ -152,6 +152,9 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
                         throw new NotSupportedException("Now this is only suppoort .Net4.x equivalent");
                 }
 
+                // These are older than any other framework, so use them only when the package has nothing else.
+                ret.AddRange(net35);
+                ret.AddRange(net20);
                 return ret;
             }
         }
@@ -202,6 +205,8 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
                     net45,
                     net403,
                     net40,
+                    net35,
+                    net20,
                     standard21,
                     standard20,
                     standard17,
