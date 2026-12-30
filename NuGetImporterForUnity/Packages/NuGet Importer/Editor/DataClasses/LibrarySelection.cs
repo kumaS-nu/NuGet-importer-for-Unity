@@ -27,10 +27,17 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         /// </value>
         public IReadOnlyList<string> UnusedFolders { get; }
 
-        private LibrarySelection(string selectedFolder, IReadOnlyList<string> unusedFolders)
+        /// <value>
+        /// <para>Whether the package supports the project. It is false when the package has libraries in lib but the project can use none of them. The files named _._, which indicate an empty folder, are not libraries.</para>
+        /// <para>パッケージがプロジェクトに対応しているか。lib にライブラリがあるのに、プロジェクトで使えるものが1つも無いとき、false になる。空のフォルダーであることを示すファイル（_._）は、ライブラリに含めない。</para>
+        /// </value>
+        public bool IsCompatible { get; }
+
+        private LibrarySelection(string selectedFolder, IReadOnlyList<string> unusedFolders, bool isCompatible)
         {
             SelectedFolder = selectedFolder;
             UnusedFolders = unusedFolders;
+            IsCompatible = isCompatible;
         }
 
         /// <summary>
@@ -94,7 +101,9 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
                                             .Where(folder => folder != unityFolder && folder != selectedFolder)
                                             .ToArray();
 
-            return new LibrarySelection(selectedFolder, unusedFolders);
+            var hasUsedFile = files.Any(file => !unusedFolders.Any(folder => file.StartsWith(folder + "/")));
+            var hasLibrary = files.Any(file => Path.GetFileName(file) != "_._");
+            return new LibrarySelection(selectedFolder, unusedFolders, hasUsedFile || !hasLibrary);
         }
 
         private static string[] GetFoldersIn(string parent, IEnumerable<string> files)

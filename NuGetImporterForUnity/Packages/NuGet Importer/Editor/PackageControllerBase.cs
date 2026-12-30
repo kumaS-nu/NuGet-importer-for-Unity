@@ -279,6 +279,12 @@ namespace kumaS.NuGetImporter.Editor
                 FrameworkName.GetTargetWithFirst(package.TargetFramework)
             );
             package.TargetFramework = Path.GetFileName(library.SelectedFolder);
+            if (!library.IsCompatible)
+            {
+                UnityEngine.Debug.LogWarning(
+                    $"NuGet importer: {package.ID} {package.Version} has no libraries usable in this project (only for {string.Join(", ", library.UnusedFolders.Select(Path.GetFileName))}), so its lib folder is not installed."
+                );
+            }
 
             foreach (var folder in library.UnusedFolders)
             {

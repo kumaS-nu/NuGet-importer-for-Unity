@@ -117,5 +117,28 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(library.SelectedFolder, Is.Empty);
             Assert.That(library.UnusedFolders, Is.EqualTo(new[] { "lib/netstandard2.0" }));
         }
+
+        [TestCase("lib/net10.0/A.dll", "README.md")]
+        [TestCase("lib/net10.0/A.dll", "lib/net8.0/_._", "analyzers/dotnet/cs/A.dll", "runtimes/win-x64/native/A.dll")]
+        public void PackageWithoutUsableLibraryIsNotCompatible(params string[] files)
+        {
+            Assert.That(LibrarySelection.Select(files, StandardFirst).IsCompatible, Is.False);
+        }
+
+        [TestCase("lib/netstandard2.0/A.dll", "lib/net10.0/A.dll")]
+        [TestCase("lib/netstandard2.0/_._", "lib/net10.0/A.dll")]
+        [TestCase("lib/A.dll", "lib/net10.0/A.dll")]
+        [TestCase("lib/unity/Windows-x64/A.dll", "lib/net10.0/A.dll")]
+        public void PackageWithUsableFileIsCompatible(params string[] files)
+        {
+            Assert.That(LibrarySelection.Select(files, StandardFirst).IsCompatible, Is.True);
+        }
+
+        [TestCase("analyzers/dotnet/cs/A.dll", "A.nuspec")]
+        [TestCase("lib/net10.0-android36.0/_._", "runtimes/android-arm64/native/libA.so")]
+        public void PackageWithoutLibraryIsCompatible(params string[] files)
+        {
+            Assert.That(LibrarySelection.Select(files, StandardFirst).IsCompatible, Is.True);
+        }
     }
 }
