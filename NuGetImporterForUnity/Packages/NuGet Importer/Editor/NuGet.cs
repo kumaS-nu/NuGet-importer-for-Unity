@@ -24,8 +24,19 @@ namespace kumaS.NuGetImporter.Editor
         private static readonly List<string> SearchQueryService = new List<string> { "https://azuresearch-usnc.nuget.org/query" };
         private static string _packageBaseAddress = "https://api.nuget.org/v3-flatcontainer/";
         private static string _registrationsBaseUrl = "https://api.nuget.org/v3/registration5-gz-semver2/";
-        private static HttpClient _client = CreateHttpClient(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
-        private static readonly Dictionary<string, (long packageSize, FileStream downloaded)> Downloading = new Dictionary<string, (long packageSize, FileStream downloaded)>();
+
+        /// <value>
+        /// <para>For test.</para>
+        /// </value>
+        internal static HttpClient _client = CreateHttpClient(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
+
+        /// <value>
+        /// <para>Time to wait before retrying. It is internal for test.</para>
+        /// <para>再試行の前に待つ時間。テストのためにinternalにしている。</para>
+        /// </value>
+        internal static TimeSpan _retryInterval = TimeSpan.FromSeconds(1);
+
+        private static readonly Dictionary<string, (long packageSize, long downloadedSize)> Downloading = new Dictionary<string, (long packageSize, long downloadedSize)>();
 
         private static readonly List<Task> TimeoutSet = new List<Task>();
         private static readonly Stack<TimeSpan> TimeoutStack = new Stack<TimeSpan>();
@@ -288,7 +299,7 @@ namespace kumaS.NuGetImporter.Editor
                             getting.Remove(key);
                             throw;
                         }
-                        await Task.Delay(1000);
+                        await Task.Delay(_retryInterval);
                     }
                 }
             }
@@ -317,43 +328,52 @@ namespace kumaS.NuGetImporter.Editor
         public static async Task GetPackage(string packageName, string version, string savePath)
         {
             var fileName = packageName.ToLowerInvariant() + "." + version.ToLowerInvariant();
-            using (var fileStream = new FileStream(Path.Combine(savePath, fileName + ".nupkg"), FileMode.Create, FileAccess.Write, FileShare.None))
+
+            // It takes much time for the header response, so set the package first.
+            lock (Downloading)
             {
-                // It takes much time for the header response, so set the package first.
+                Downloading[packageName] = (0, 0);
+            }
+
+            try
+            {
+                using (var fileStream = new FileStream(Path.Combine(savePath, fileName + ".nupkg"), FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    var cachePath = Environment.OSVersion.Platform == PlatformID.Win32NT ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : "~";
+                    cachePath = Path.Combine(cachePath, ".nuget", "packages", packageName.ToLowerInvariant(), version.ToLowerInvariant());
+
+                    if (Directory.Exists(cachePath))
+                    {
+                        using (FileStream sourceStream = File.Open(Path.Combine(cachePath, fileName + ".nupkg"), FileMode.Open))
+                        {
+                            await CopyWithProgress(packageName, sourceStream.Length, sourceStream, fileStream);
+                        }
+                    }
+                    else
+                    {
+                        if (TimeoutSet.Any())
+                        {
+                            await Task.WhenAll(TimeoutSet.ToArray());
+                        }
+                        var id = Guid.NewGuid();
+                        Task task = GetContent(packageName, version, fileName, fileStream);
+                        WorkingTask.Add(id, task);
+                        try
+                        {
+                            await task;
+                        }
+                        finally
+                        {
+                            WorkingTask.Remove(id);
+                        }
+                    }
+                }
+            }
+            finally
+            {
                 lock (Downloading)
                 {
-                    Downloading[packageName] = (0, fileStream);
-                }
-
-                var cachePath = Environment.OSVersion.Platform == PlatformID.Win32NT ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : "~";
-                cachePath = Path.Combine(cachePath, ".nuget", "packages", packageName.ToLowerInvariant(), version.ToLowerInvariant());
-
-                if (Directory.Exists(cachePath))
-                {
-                    using (FileStream sourceStream = File.Open(Path.Combine(cachePath, fileName + ".nupkg"), FileMode.Open))
-                    {
-                        lock (Downloading)
-                        {
-                            Downloading[packageName] = (sourceStream.Length, fileStream);
-                        }
-                        await sourceStream.CopyToAsync(fileStream);
-                        lock (Downloading)
-                        {
-                            Downloading.Remove(packageName);
-                        }
-                    }
-                }
-                else
-                {
-                    if (TimeoutSet.Any())
-                    {
-                        await Task.WhenAll(TimeoutSet.ToArray());
-                    }
-                    var id = Guid.NewGuid();
-                    Task task = GetContent(packageName, version, fileName, fileStream);
-                    WorkingTask.Add(id, task);
-                    await task;
-                    WorkingTask.Remove(id);
+                    Downloading.Remove(packageName);
                 }
             }
         }
@@ -365,14 +385,17 @@ namespace kumaS.NuGetImporter.Editor
             {
                 try
                 {
-                    HttpResponseMessage response = await _client.GetAsync(_packageBaseAddress + packageName.ToLowerInvariant() + "/" + version.ToLowerInvariant() + "/" + fileName + ".nupkg", HttpCompletionOption.ResponseHeadersRead);
-                    using (Stream responseStream = await response.Content.ReadAsStreamAsync())
+                    using (HttpResponseMessage response = await _client.GetAsync(_packageBaseAddress + packageName.ToLowerInvariant() + "/" + version.ToLowerInvariant() + "/" + fileName + ".nupkg", HttpCompletionOption.ResponseHeadersRead))
                     {
-                        lock (Downloading)
+                        if (!response.IsSuccessStatusCode)
                         {
-                            Downloading[packageName] = (response.Content.Headers.ContentLength.GetValueOrDefault(), fileStream);
+                            throw new HttpRequestException($"Failed to download {packageName} {version}. The server returned {(int)response.StatusCode} ({response.ReasonPhrase}).");
                         }
-                        await responseStream.CopyToAsync(fileStream);
+
+                        using (Stream responseStream = await response.Content.ReadAsStreamAsync())
+                        {
+                            await CopyWithProgress(packageName, response.Content.Headers.ContentLength.GetValueOrDefault(), responseStream, fileStream);
+                        }
                     }
                     break;
                 }
@@ -383,23 +406,28 @@ namespace kumaS.NuGetImporter.Editor
                         throw;
                     }
                     fileStream.Seek(0, SeekOrigin.Begin);
-                    await Task.Delay(1000);
-                }
-                finally
-                {
-                    if (i >= tryCount - 1)
-                    {
-                        lock (Downloading)
-                        {
-                            Downloading.Remove(packageName);
-                        }
-                    }
+                    await Task.Delay(_retryInterval);
                 }
             }
+        }
 
-            lock (Downloading)
+        // The progress is read from another thread, so publish the number of bytes instead of the stream.
+        // On Mono, even reading FileStream.Length writes out its buffer, which breaks the file being written.
+        private static async Task CopyWithProgress(string packageName, long packageSize, Stream source, Stream destination)
+        {
+            var buffer = new byte[81920];
+            var downloadedSize = 0L;
+            int readSize;
+
+            // Without ConfigureAwait(false), every read and write would wait for the next update of the editor.
+            while ((readSize = await source.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
             {
-                Downloading.Remove(packageName);
+                await destination.WriteAsync(buffer, 0, readSize).ConfigureAwait(false);
+                downloadedSize += readSize;
+                lock (Downloading)
+                {
+                    Downloading[packageName] = (packageSize, downloadedSize);
+                }
             }
         }
 
@@ -424,7 +452,7 @@ namespace kumaS.NuGetImporter.Editor
             lock (Downloading)
             {
                 return Downloading.ContainsKey(packageName)
-                    ? ((long packageSize, long downloadedSize))(Downloading[packageName].packageSize, Downloading[packageName].downloaded.Length)
+                    ? Downloading[packageName]
                     : throw new ArgumentException(packageName + " is not downloading now.");
             }
         }
@@ -435,8 +463,7 @@ namespace kumaS.NuGetImporter.Editor
             {
                 if (Downloading.ContainsKey(packageName))
                 {
-                    packageSize = Downloading[packageName].packageSize;
-                    downloadedSize = Downloading[packageName].downloaded.Length;
+                    (packageSize, downloadedSize) = Downloading[packageName];
                     return true;
                 }
 
