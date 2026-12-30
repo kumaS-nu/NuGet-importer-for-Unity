@@ -152,8 +152,34 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
                         throw new NotSupportedException("Now this is only suppoort .Net4.x equivalent");
                 }
 
+                // These are older than any other framework, so use them only when the package has nothing else.
+                ret.AddRange(net35);
+                ret.AddRange(net20);
                 return ret;
             }
+        }
+
+        /// <summary>
+        /// <para>Get the list of framework names to target with the specified framework first. Use it to match a choice already made: the framework recorded in packages.config when restoring, or the framework whose dependencies were selected when adding.</para>
+        /// <para>指定したフレームワークを先頭にした、対象とするフレームワーク名のリストを取得する。すでに決まっている選択に合わせるために使う。復元のときは packages.config に記録されたフレームワークを、新しく追加するときは依存関係の選択に使われたフレームワークを指定する。</para>
+        /// </summary>
+        /// <param name="framework">
+        /// <para>Framework name to put first. The order does not change if it is not a target.</para>
+        /// <para>先頭にするフレームワーク名。対象でなければ、順番は変わらない。</para>
+        /// </param>
+        /// <returns>
+        /// <para>List of framework names in order of priority.</para>
+        /// <para>優先度の高い順に並べたフレームワーク名のリスト。</para>
+        /// </returns>
+        /// <exception cref="System.NotSupportedException">
+        /// <para>Thrown when the environment is not .Net4.x equivalent.</para>
+        /// <para>.Net4.x equivalent以外の環境のときスローされる。</para>
+        /// </exception>
+        public static List<string> GetTargetWithFirst(string framework)
+        {
+            IEnumerable<string> names = ALLPLATFORM.FirstOrDefault(platform => platform.Contains(framework))
+                                        ?? Enumerable.Empty<string>();
+            return names.Union(TARGET).ToList();
         }
 
         /// <summary>
@@ -179,6 +205,8 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
                     net45,
                     net403,
                     net40,
+                    net35,
+                    net20,
                     standard21,
                     standard20,
                     standard17,

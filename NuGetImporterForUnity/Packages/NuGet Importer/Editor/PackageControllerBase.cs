@@ -236,15 +236,16 @@ namespace kumaS.NuGetImporter.Editor
             }
 
             var nativePath = Path.Combine(extractPath, "runtimes");
-            IEnumerable<string> directories = Directory.GetDirectories(extractPath)
-                                                       .Select(path => Path.GetFileName(path).ToLowerInvariant());
-            if (directories.Any(dir => dir == "unity") && Directory.Exists(nativePath))
+            if (Directory.Exists(nativePath))
             {
-                MoveDirectory(nativePath, extractPath, nugetPackagePath);
-            }
-            else if (Directory.Exists(nativePath))
-            {
-                NativeProcess(nativePath, nugetPackagePath, extractPath);
+                if (HasNativeForUnity(extractPath, nativePath))
+                {
+                    MoveDirectory(nativePath, extractPath, nugetPackagePath);
+                }
+                else
+                {
+                    NativeProcess(nativePath, nugetPackagePath, extractPath);
+                }
             }
 
             AnalyzerProcess(extractPath, nugetPackagePath);
@@ -273,19 +274,27 @@ namespace kumaS.NuGetImporter.Editor
             string managedPath
         )
         {
-            List<string[]> frameworkDictionary = FrameworkName.ALLPLATFORM;
-            var targetFramework = frameworkDictionary.FirstOrDefault(f => f.Contains(package.TargetFramework));
-            List<string> frameworkList = FrameworkName.TARGET;
-
-            if (targetFramework == default)
+            LibrarySelection library = LibrarySelection.SelectFromDirectory(
+                extractPath,
+                FrameworkName.GetTargetWithFirst(package.TargetFramework)
+            );
+            package.TargetFramework = Path.GetFileName(library.SelectedFolder);
+            if (!library.IsCompatible)
             {
-                targetFramework = frameworkDictionary.First(dic => dic.Contains(frameworkList.First()));
+                UnityEngine.Debug.LogWarning(
+                    $"NuGet importer: {package.ID} {package.Version} has no libraries usable in this project (only for {string.Join(", ", library.UnusedFolders.Select(Path.GetFileName))}), so its lib folder is not installed."
+                );
             }
 
-            (var leftPath, var framework) = SelectManagedDirectory(managedPath, targetFramework, frameworkList);
-            package.TargetFramework = framework;
+            foreach (var folder in library.UnusedFolders)
+            {
+                DeleteDirectory(Path.Combine(extractPath, folder));
+            }
 
-            LocalizeDirectoryProcess(nugetPackagePath, extractPath, leftPath);
+            if (library.SelectedFolder != "")
+            {
+                LocalizeDirectoryProcess(nugetPackagePath, extractPath, Path.Combine(extractPath, library.SelectedFolder));
+            }
 
             if (!Directory.GetDirectories(managedPath).Any() && !Directory.GetFiles(managedPath).Any())
             {
@@ -294,126 +303,49 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         /// <summary>
-        /// <para>Delete just the right framework, leaving only the directory.</para>
-        /// <para>ちょうどよいフレームワークをディレクトリのみ残して消す。</para>
+        /// <para>Whether the package has native plugins for Unity, which are used instead of the ones in runtimes.</para>
+        /// <para>runtimes のネイティブプラグインの代わりに使う、Unity 用のネイティブプラグインがあるか。</para>
         /// </summary>
-        /// <param name="managedPath">
-        /// <para>Directory where managed plugins are located.</para>
-        /// <para>マネージドプラグインがあるディレクトリ。</para>
+        /// <param name="extractPath">
+        /// <para>The path on which the package was extracted.</para>
+        /// <para>パッケージが展開されたパス。</para>
         /// </param>
-        /// <param name="targetFramework">
-        /// <para>Package target framework.</para>
-        /// <para>パッケージのターゲットフレームワーク。</para>
-        /// </param>
-        /// <param name="frameworkList">
-        /// <para>List of frameworks available for Unity.</para>
-        /// <para>Unityで利用可能なフレームワーク一覧。</para>
+        /// <param name="nativePath">
+        /// <para>Path of runtimes in the package. The directory must exist.</para>
+        /// <para>パッケージの runtimes のパス。ディレクトリが存在している必要がある。</para>
         /// </param>
         /// <returns>
-        /// <para>Paths left.Just the right framework.</para>
-        /// <para>残したパス。ちょうどよいフレームワーク。</para>
+        /// <para>True if the package has the Unity folder, or if lib/unity has a file with the same name as a native plugin in runtimes.</para>
+        /// <para>パッケージに Unity フォルダーがあるとき、または runtimes のネイティブプラグインと同じ名前のファイルが lib/unity にあるとき、true。</para>
         /// </returns>
-        private (string path, string framework) SelectManagedDirectory(
-            string managedPath,
-            string[] targetFramework,
-            List<string> frameworkList
-        )
+        internal static bool HasNativeForUnity(string extractPath, string nativePath)
         {
-            ICollection<string> forUnityPath = Directory.GetDirectories(managedPath)
-                                                        .Where(p => Path.GetFileName(p).ToLowerInvariant() == "unity")
-                                                        .ToArray();
-            if (forUnityPath.Any())
+            if (GetUnityDirectories(extractPath).Any())
             {
-                (var suit, List<string> remove) = GetSuitFramework(
-                    forUnityPath.First(),
-                    targetFramework,
-                    frameworkList
-                );
-                remove.AddRange(
-                    Directory.GetDirectories(managedPath).Where(p => Path.GetFileName(p).ToLowerInvariant() != "unity")
-                );
-                foreach (var r in remove)
-                {
-                    DeleteDirectory(r);
-                }
-
-                return (forUnityPath.First(), suit);
+                return true;
             }
 
-            {
-                (var suit, List<string> remove) = GetSuitFramework(managedPath, targetFramework, frameworkList);
-                foreach (var r in remove)
-                {
-                    DeleteDirectory(r);
-                }
-
-                return (Path.Combine(managedPath, suit), suit);
-            }
+            // lib/unity can have only managed libraries, so check that it has the same plugins as runtimes.
+            IEnumerable<string> nativeNames = Directory.GetDirectories(nativePath)
+                                                       .Select(platform => Path.Combine(platform, "native"))
+                                                       .Where(Directory.Exists)
+                                                       .SelectMany(GetAllFileNames);
+            return GetUnityDirectories(Path.Combine(extractPath, "lib")).SelectMany(GetAllFileNames)
+                                                                        .Intersect(nativeNames)
+                                                                        .Any();
         }
 
-        /// <summary>
-        /// <para>Get just the right framework.</para>
-        /// <para>ちょうどよいフレームワークを取得。</para>
-        /// </summary>
-        /// <param name="frameworkDir">
-        /// <para>Directory where the framework is located.</para>
-        /// <para>フレームワークがあるディレクトリ。</para>
-        /// </param>
-        /// <param name="targetFramework">
-        /// <para>Package target framework.</para>
-        /// <para>パッケージのターゲットフレームワーク。</para>
-        /// </param>
-        /// <param name="frameworkList">
-        /// <para>List of frameworks available for Unity.</para>
-        /// <para>Unityで利用可能なフレームワーク一覧。</para>
-        /// </param>
-        /// <returns>
-        /// <para>Just the right framework.Directory to be removed.</para>
-        /// <para>ちょうどよいフレームワーク。取り除くディレクトリ。</para>
-        /// </returns>
-        private (string suit, List<string> removes) GetSuitFramework(
-            string frameworkDir,
-            string[] targetFramework,
-            List<string> frameworkList
-        )
+        private static IEnumerable<string> GetUnityDirectories(string path)
         {
-            var removes = new List<string>();
-            var frameworkPaths = Directory.GetDirectories(frameworkDir);
-            ICollection<string> target =
-                frameworkPaths.Where(framework => targetFramework.Contains(Path.GetFileName(framework))).ToArray();
-            if (target.Any())
-            {
-                removes.AddRange(frameworkPaths);
-                removes.Remove(target.First());
-                return (Path.GetFileName(target.First()), removes);
-            }
+            return Directory.Exists(path)
+                ? Directory.GetDirectories(path)
+                           .Where(directory => Path.GetFileName(directory).Equals("unity", StringComparison.OrdinalIgnoreCase))
+                : Enumerable.Empty<string>();
+        }
 
-            var priority = int.MaxValue;
-            var suit = "";
-            foreach (var framework in Directory.GetDirectories(frameworkDir))
-            {
-                var frameworkName = Path.GetFileName(framework);
-                if (!frameworkList.Contains(frameworkName))
-                {
-                    removes.Add(framework);
-                }
-                else if (frameworkList.IndexOf(frameworkName) < priority)
-                {
-                    if (priority != int.MaxValue)
-                    {
-                        removes.Add(suit);
-                    }
-
-                    priority = frameworkList.IndexOf(frameworkName);
-                    suit = framework;
-                }
-                else
-                {
-                    removes.Add(framework);
-                }
-            }
-
-            return (Path.GetFileName(suit), removes);
+        private static IEnumerable<string> GetAllFileNames(string path)
+        {
+            return Directory.GetFiles(path, "*", SearchOption.AllDirectories).Select(Path.GetFileName);
         }
 
         private void LocalizeDirectoryProcess(string nugetPackagePath, string extractPath, string localizePath)

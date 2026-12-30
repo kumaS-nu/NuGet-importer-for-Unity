@@ -67,6 +67,12 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                                                    )
                                                    .ToArray();
 
+            OperationResult? incompatible = await CheckCompatibility(installPackages);
+            if (incompatible.HasValue)
+            {
+                return incompatible.Value;
+            }
+
             return await ManipulatePackages(
                 rootPackages,
                 installPackages,

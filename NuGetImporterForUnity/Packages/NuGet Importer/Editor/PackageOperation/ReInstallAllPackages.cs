@@ -37,6 +37,18 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 _isOnlyStable,
                 _versionSelectMethod
             );
+            OperationResult? incompatible = await CheckCompatibility(
+                requiredPackages.Where(
+                    package => !controlledPackages.Installed.Any(
+                        installed => installed.ID == package.ID && installed.Version == package.Version
+                    )
+                )
+            );
+            if (incompatible.HasValue)
+            {
+                return incompatible.Value;
+            }
+
             var hasNatives = await Task.WhenAll(tasks);
             if (!hasNatives.Any(native => native))
             {

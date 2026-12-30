@@ -543,9 +543,66 @@ namespace kumaS.NuGetImporter.Editor
             catalog.items[index] = JsonUtility.FromJson<Item>(RefineJson(itemText));
         }
 
+        /// <summary>
+        /// <para>Get the list of files in the package without downloading the package.</para>
+        /// <para>パッケージをダウンロードせずに、パッケージにあるファイルの一覧を取得する。</para>
+        /// </summary>
+        /// <param name="packageName">
+        /// <para>Package name.</para>
+        /// <para>パッケージの名前。</para>
+        /// </param>
+        /// <param name="version">
+        /// <para>Version.</para>
+        /// <para>バージョン。</para>
+        /// </param>
+        /// <returns>
+        /// <para>Paths of the files, separated by slashes and relative to the root of the package. Null if the server does not provide the list.</para>
+        /// <para>ファイルのパス。パッケージのルートからの相対パスで、スラッシュで区切る。サーバーが一覧を提供していないときはnull。</para>
+        /// </returns>
+        /// <exception cref="System.ArgumentException">
+        /// <para>Thrown when the package does not have the given version.</para>
+        /// <para>与えられたバージョンがパッケージに無いときthrowされる。</para>
+        /// </exception>
+        public static async Task<string[]> GetPackageFiles(string packageName, string version)
+        {
+            Catalog catalog = await GetCatalog(packageName);
+            Catalogentry catalogEntry = catalog.GetAllCatalogEntry().FirstOrDefault(entry => entry.version == version);
+            if (catalogEntry == null)
+            {
+                throw new ArgumentException($"{packageName} does not have version {version}.");
+            }
+
+            if (TimeoutSet.Any())
+            {
+                await Task.WhenAll(TimeoutSet.ToArray());
+            }
+
+            var id = Guid.NewGuid();
+            var url = catalogEntry.nuget_id;
+            Task<string> task = GetResponseWithRetry(new Dictionary<string, Task>(), url, () => _client.GetStringAsync(url));
+            WorkingTask.Add(id, task);
+            string responseText;
+            try
+            {
+                responseText = await task;
+            }
+            finally
+            {
+                WorkingTask.Remove(id);
+            }
+
+            PackageEntry[] entries = JsonUtility.FromJson<PackageDetails>(RefineJson(responseText)).packageEntries;
+            return entries == null || !entries.Any()
+                ? null
+                : entries.Select(entry => entry.fullName).Where(path => !path.EndsWith("/")).ToArray();
+        }
+
         private static string RefineJson(string json)
         {
-            return json.Replace(@"""@id"":", @"""nuget_id"":").Replace(@"""@type"":", @"""nuget_type"":");
+            return json.Replace(@"""@id"":", @"""nuget_id"":")
+                       .Replace(@"""@type"":", @"""nuget_type"":")
+                       .Replace(@"""catalog:commitId"":", @"""commitId"":")
+                       .Replace(@"""catalog:commitTimeStamp"":", @"""commitTimeStamp"":");
         }
     }
 }

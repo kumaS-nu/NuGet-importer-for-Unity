@@ -37,6 +37,12 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             Package[] installPackages = requiredPackages.Where(package => !controlledPackages.Installed.Any(install => install.ID == package.ID && install.Version == package.Version)).ToArray();
             Package[] deletePackages = controlledPackages.Installed.Where(package => !requiredPackages.Any(req => req.ID == package.ID && req.Version == package.Version)).ToArray();
 
+            OperationResult? incompatible = await CheckCompatibility(installPackages);
+            if (incompatible.HasValue)
+            {
+                return incompatible.Value;
+            }
+
             return await ManipulatePackages(rootPackages, installPackages, deletePackages, controlledPackages, operateLock);
         }
     }

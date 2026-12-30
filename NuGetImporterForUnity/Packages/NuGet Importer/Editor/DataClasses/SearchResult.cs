@@ -63,7 +63,10 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
     [Serializable]
     public class Packagetype
     {
+        public string nuget_id;
+        public string nuget_type;
         public string name;
+        public string version;
     }
 
     [Serializable]

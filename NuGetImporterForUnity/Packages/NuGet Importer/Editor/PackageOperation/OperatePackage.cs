@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -81,6 +82,50 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 operatorLock.result = ret;
                 _isOperated = true;
             }
+        }
+
+        /// <summary>
+        /// <para>Check that the packages to be added have libraries usable in this project. Call this before changing the project.</para>
+        /// <para>追加するパッケージに、このプロジェクトで使えるライブラリがあるか確認する。プロジェクトを変更する前に呼び出す。</para>
+        /// </summary>
+        /// <param name="newPackages">
+        /// <para>Packages whose version is not installed yet.</para>
+        /// <para>まだインストールされていないバージョンのパッケージ。</para>
+        /// </param>
+        /// <returns>
+        /// <para>Result to cancel the operation with if there is an unusable package. Otherwise null.</para>
+        /// <para>使えないパッケージがあるときは、操作を中止するための結果。無いときはnull。</para>
+        /// </returns>
+        internal static async Task<OperationResult?> CheckCompatibility(IEnumerable<Package> newPackages)
+        {
+            var descriptions = await Task.WhenAll(newPackages.Select(DescribeIncompatibility));
+            var incompatibles = descriptions.Where(description => description != null).ToArray();
+            if (!incompatibles.Any())
+            {
+                return null;
+            }
+
+            return new OperationResult(
+                OperationState.Cancel,
+                "Operation is canceled because the below packages have no libraries usable in this project.\n\n"
+                + string.Join("\n", incompatibles)
+                + "\n\nPlease select another version of the package."
+            );
+        }
+
+        private static async Task<string> DescribeIncompatibility(Package package)
+        {
+            var files = await NuGet.GetPackageFiles(package.ID, package.Version);
+            if (files == null)
+            {
+                // It cannot be judged here. If it is incompatible, a warning is logged when extracting the package.
+                return null;
+            }
+
+            LibrarySelection library = LibrarySelection.Select(files, FrameworkName.TARGET);
+            return library.IsCompatible
+                ? null
+                : $"{package.ID} {package.Version} (only for {string.Join(", ", library.UnusedFolders.Select(Path.GetFileName))})";
         }
 
         /// <summary>
