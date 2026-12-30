@@ -1424,6 +1424,26 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(task.Exception.InnerException, Is.TypeOf(typeof(InvalidOperationException)));
         }
 
+        [UnityTest]
+        public IEnumerator InstalledPackageCanBeChangedToVersionPublishedAfterStartup()
+        {
+            SetNoInstalled();
+            PackageManager.installed.Package.Add(new Package { ID = "A", Version = "1.0.0", AllowedVersions = "[1.0.0]" });
+            PackageManager.rootPackage.Package.Add(new Package { ID = "A", Version = "1.0.0", AllowedVersions = "[1.0.0]" });
+            Catalog catalogAtStartup = MakeCatalog("A", null, null, null);
+            catalogAtStartup.items[0].items = catalogAtStartup.items[0].items.Take(1).ToArray();
+            PackageManager.installedCatalog["A"] = catalogAtStartup;
+
+            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
+            Task<List<Package>> task = DependencySolver.FindRequiredPackagesWhenChangeVersion("A", "2.0.0", controlledPackages, true, VersionSelectMethod.Suit);
+
+            // Remove the catalog before checking the result, so that it does not remain when the test fails.
+            yield return task.AsEnumerator(false);
+            PackageManager.installedCatalog.Remove("A");
+
+            IsEqual(task.Result, new[] { new Package { ID = "A", Version = "2.0.0" } });
+        }
+
         #endregion
 
         #region Test of FindRequiredPackagesWhenChangeVersion Highest

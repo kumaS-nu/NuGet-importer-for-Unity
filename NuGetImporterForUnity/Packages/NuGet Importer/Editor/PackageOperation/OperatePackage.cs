@@ -203,7 +203,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
             if (IsConfirmToUser)
             {
-                if (!await ConfirmToUser(installPackages, uninstallPackages, nativePackages, controlledPackages))
+                if (!await ConfirmToUser(installPackages, uninstallPackages, nativePackages))
                 {
                     ret = OperationState.Cancel;
                     return new OperationResult(ret, "Operation is canceled.");
@@ -313,8 +313,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
         private static async Task<bool> ConfirmToUser(
             ICollection<Package> installPackages,
             ICollection<Package> uninstallPackages,
-            IEnumerable<Package> nativePackages,
-            ReadOnlyControlledPackages controlledPackages
+            IEnumerable<Package> nativePackages
         )
         {
             var builder = new StringBuilder();
@@ -382,15 +381,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
             foreach (Package installPackage in installPackages)
             {
-                var isInstalled = false;
-                if (controlledPackages.Installed != null)
-                {
-                    isInstalled = PackageManager.InstalledCatalog.ContainsKey(installPackage.ID);
-                }
-
-                Catalog catalog = isInstalled
-                    ? PackageManager.InstalledCatalog[installPackage.ID]
-                    : await NuGet.GetCatalog(installPackage.ID);
+                Catalog catalog = await NuGet.GetCatalog(installPackage.ID);
                 Catalogentry catalogEntry =
                     catalog.GetAllCatalogEntry().First(entry => entry.version == installPackage.Version);
                 if (catalogEntry.requireLicenseAcceptance)

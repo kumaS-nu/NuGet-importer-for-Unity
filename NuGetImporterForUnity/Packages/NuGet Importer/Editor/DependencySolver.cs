@@ -342,11 +342,7 @@ namespace kumaS.NuGetImporter.Editor
         )
         {
             var tasks = new List<Task>();
-            var isInstalled = false;
-            isInstalled = PackageManager.InstalledCatalog.ContainsKey(node.PackageName);
-            Catalog catalog = isInstalled
-                ? PackageManager.InstalledCatalog[node.PackageName]
-                : await NuGet.GetCatalog(node.PackageName);
+            Catalog catalog = await NuGet.GetCatalog(node.PackageName);
             node.Version.ExistVersion = catalog.GetAllVersion();
             node.Version.SelectedVersion = node.Version.GetSuitVersion(onlyStable, method);
             lock (allNode)
