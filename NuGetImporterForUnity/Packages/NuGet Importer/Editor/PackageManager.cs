@@ -196,32 +196,56 @@ namespace kumaS.NuGetImporter.Editor
 
             await RebootProcessAsync();
 
-            if (installed.Package != null)
+            // The code that depends on the packages can be compiled if they are placed, whether or not their catalogs can be obtained.
+            PackagePathSolverBase pathSolver = GetPackagePathSolver();
+            Package[] notPlaced = installed.Package.Where(package => !pathSolver.IsPlaced(package)).ToArray();
+            if (notPlaced.Any())
             {
-                await LoadInstalledCatalogs();
+                PackageReadyState.SetUnReady();
+                UnityEngine.Debug.LogWarning(
+                    "NuGet importer: The packages are not ready to use, because the below packages are not installed. To install them, select \"NuGet Importer/Repair packages\" from the menu.\n"
+                    + string.Join("\n", notPlaced.Select(package => $"{package.ID} {package.Version}"))
+                );
+            }
+            else
+            {
+                PackageReadyState.SetReady();
             }
 
-            PackageReadyState.SetReady();
+            await LoadInstalledCatalogs();
             NuGetImporterWindow.Initialize();
         }
 
         /// <summary>
-        /// <para>Get the catalogs of the installed packages, and register them by package ID.</para>
-        /// <para>インストールされているパッケージのカタログを取得し、パッケージIDをキーにして登録する。</para>
+        /// <para>Get the catalogs of the installed packages, and register them by package ID. The packages whose catalogs cannot be obtained are logged and skipped.</para>
+        /// <para>インストールされているパッケージのカタログを取得し、パッケージIDをキーにして登録する。カタログを取得できないパッケージは、ログに出して飛ばす。</para>
         /// </summary>
         /// <returns>
         /// <para>Task</para>
         /// </returns>
         internal static async Task LoadInstalledCatalogs()
         {
-            (CaseInsensitiveString id, Catalog catalog)[] catalogs = await Task.WhenAll(
-                installed.Package.Select(async package => (package.ID, await NuGet.GetCatalog(package.ID.ToString())))
-            );
+            var requests = installed.Package.Select(package => package.ID)
+                                    .Distinct()
+                                    .ToDictionary(id => id, id => NuGet.GetCatalog(id.ToString()));
+            try
+            {
+                await Task.WhenAll(requests.Values);
+            }
+            catch (Exception e)
+            {
+                IEnumerable<CaseInsensitiveString> failedIds = requests.Where(request => !request.Value.IsCompletedSuccessfully)
+                                                                       .Select(request => request.Key);
+                UnityEngine.Debug.LogWarning(
+                    $"NuGet importer: Failed to get the information of {string.Join(", ", failedIds)}. Only the ID and the version are shown in the list of installed packages.\n{e}"
+                );
+            }
+
             lock (installedCatalog)
             {
-                foreach ((var id, Catalog catalog) in catalogs)
+                foreach ((CaseInsensitiveString id, Task<Catalog> request) in requests.Where(request => request.Value.IsCompletedSuccessfully))
                 {
-                    installedCatalog[id] = catalog;
+                    installedCatalog[id] = request.Result;
                 }
             }
         }

@@ -4,12 +4,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 using kumaS.NuGetImporter.Editor.DataClasses;
 
 using NUnit.Framework;
 
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace kumaS.NuGetImporter.Editor.Tests
@@ -70,6 +72,30 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(
                 PackageManager.InstalledCatalog,
                 Is.EquivalentTo(new Dictionary<CaseInsensitiveString, Catalog> { { "Test.A", catalogA }, { "Test.B", catalogB } })
+            );
+        }
+
+        [UnityTest]
+        public IEnumerator CatalogsAreRegisteredEvenIfAnotherCatalogCannotBeObtained()
+        {
+            FailAllRequests();
+            var catalog = new Catalog();
+            NuGet.CatalogCache.Add("Test.Obtained", catalog);
+            PackageManager.installed = new InstalledPackages
+            {
+                Package = new List<Package>
+                {
+                    new Package { ID = "Test.Failed", Version = "1.0.0" },
+                    new Package { ID = "Test.Obtained", Version = "1.0.0" }
+                }
+            };
+            LogAssert.Expect(LogType.Warning, new Regex(@"Failed to get the information of Test\.Failed\."));
+
+            yield return PackageManager.LoadInstalledCatalogs().AsEnumerator();
+
+            Assert.That(
+                PackageManager.InstalledCatalog,
+                Is.EquivalentTo(new Dictionary<CaseInsensitiveString, Catalog> { { "Test.Obtained", catalog } })
             );
         }
 

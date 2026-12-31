@@ -54,6 +54,11 @@ namespace kumaS.NuGetImporter.Editor
         private static void RemoveReadySymbol(NamedBuildTarget buildTarget)
         {
             PlayerSettings.GetScriptingDefineSymbols(buildTarget, out var symbols);
+            if (!symbols.Contains(ReadySymbol))
+            {
+                return;
+            }
+
             PlayerSettings.SetScriptingDefineSymbols(buildTarget, symbols.Where(symbol => symbol != ReadySymbol).ToArray());
         }
     }
