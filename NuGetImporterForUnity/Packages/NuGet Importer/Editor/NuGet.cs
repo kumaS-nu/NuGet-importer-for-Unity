@@ -135,7 +135,14 @@ namespace kumaS.NuGetImporter.Editor
 
         private static async Task SetWebClientTasks()
         {
-            await Task.WhenAll(WorkingTask.Values.ToArray());
+            try
+            {
+                await Task.WhenAll(WorkingTask.Values.ToArray());
+            }
+            catch (Exception)
+            {
+                // The callers of the requests receive the exceptions. Here, only the end of the requests matters.
+            }
             _client.Dispose();
             lock (TimeoutStack)
             {
@@ -224,9 +231,14 @@ namespace kumaS.NuGetImporter.Editor
             var id = Guid.NewGuid();
             Task<SearchResult> task = GetSearchResult(query);
             WorkingTask.Add(id, task);
-            SearchResult ret = await task;
-            WorkingTask.Remove(id);
-            return ret;
+            try
+            {
+                return await task;
+            }
+            finally
+            {
+                WorkingTask.Remove(id);
+            }
         }
 
         private static async Task<SearchResult> GetSearchResult(string query)
@@ -508,9 +520,14 @@ namespace kumaS.NuGetImporter.Editor
             var id = Guid.NewGuid();
             Task<Catalog> task = GetCatalogResult(packageName);
             WorkingTask.Add(id, task);
-            Catalog ret = await task;
-            WorkingTask.Remove(id);
-            return ret;
+            try
+            {
+                return await task;
+            }
+            finally
+            {
+                WorkingTask.Remove(id);
+            }
         }
 
         private static async Task<Catalog> GetCatalogResult(string packageName)

@@ -97,6 +97,34 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(second.Exception?.InnerException, Is.TypeOf<HttpRequestException>());
         }
 
+        [UnityTest]
+        [Timeout(10000)]
+        public IEnumerator TimeoutCanBeChangedAfterFailingToSearch()
+        {
+            yield return ChangeTimeoutAfterFailure(() => NuGet.SearchPackage(PackageName));
+        }
+
+        [UnityTest]
+        [Timeout(10000)]
+        public IEnumerator TimeoutCanBeChangedAfterFailingToGetCatalog()
+        {
+            yield return ChangeTimeoutAfterFailure(() => NuGet.GetCatalog(PackageName));
+        }
+
+        [UnityTest]
+        [Timeout(10000)]
+        public IEnumerator TimeoutCanBeChangedDuringSearchThatFails()
+        {
+            yield return ChangeTimeoutDuringRequestThatFails(() => NuGet.SearchPackage(PackageName));
+        }
+
+        [UnityTest]
+        [Timeout(10000)]
+        public IEnumerator TimeoutCanBeChangedDuringGettingCatalogThatFails()
+        {
+            yield return ChangeTimeoutDuringRequestThatFails(() => NuGet.GetCatalog(PackageName));
+        }
+
         private static IEnumerator FailToGetCatalogAndGetItAgain()
         {
             Task<Catalog> failure = NuGet.GetCatalog(PackageName);
@@ -109,6 +137,42 @@ namespace kumaS.NuGetImporter.Editor.Tests
             // This is reached even after the timeout of the test, and Result of a task in progress blocks the editor.
             Assert.That(catalog.IsCompleted, Is.True);
             Assert.That(catalog.Result.GetAllCatalogEntry(), Has.Length.EqualTo(2));
+        }
+
+        private static IEnumerator ChangeTimeoutAfterFailure(Func<Task> request)
+        {
+            SetResponses(_ => CreateErrorResponse());
+            Task failure = request();
+            yield return failure.AsEnumerator(false);
+            Assert.That(failure.IsFaulted, Is.True);
+
+            yield return NuGet.SetTimeout(TimeSpan.FromSeconds(200)).AsEnumerator();
+            yield return AssertTimeoutIsChangedAndRequestSucceeds(request);
+        }
+
+        private static IEnumerator ChangeTimeoutDuringRequestThatFails(Func<Task> request)
+        {
+            var isResponseReady = new TaskCompletionSource<bool>();
+            SetResponses(async _ =>
+            {
+                await isResponseReady.Task;
+                return await CreateErrorResponse();
+            });
+            Task failure = request();
+            Task timeoutChange = NuGet.SetTimeout(TimeSpan.FromSeconds(200));
+            isResponseReady.SetResult(true);
+            yield return failure.AsEnumerator(false);
+            Assert.That(failure.IsFaulted, Is.True);
+
+            yield return timeoutChange.AsEnumerator();
+            yield return AssertTimeoutIsChangedAndRequestSucceeds(request);
+        }
+
+        private static IEnumerator AssertTimeoutIsChangedAndRequestSucceeds(Func<Task> request)
+        {
+            Assert.That(NuGet._client.Timeout, Is.EqualTo(TimeSpan.FromSeconds(200)));
+            SetResponses(CreateSuccessfulResponse);
+            yield return request().AsEnumerator();
         }
 
         /// <param name="getResponse">
