@@ -14,33 +14,42 @@ using UnityEngine.TestTools;
 namespace kumaS.NuGetImporter.Editor.Tests
 {
     /// <summary>
-    /// <para>Tests that a failed request does not affect the following requests. The responses are stubbed.</para>
-    /// <para>失敗した通信が、以降の通信に影響しないことのテスト。応答にはスタブを使う。</para>
+    /// <para>Tests that a failed request and a change of the timeout do not affect the other requests. The responses are stubbed.</para>
+    /// <para>失敗した通信とタイムアウトの変更が、ほかの通信に影響しないことのテスト。応答にはスタブを使う。</para>
     /// </summary>
     public class RequestFailureTest
     {
         private const string PackageName = "Test.Package";
+        private const string Version = "1.0.0";
         private const string FirstPageUrl = "https://stub.test/page0.json";
         private const string SecondPageUrl = "https://stub.test/page1.json";
 
+        // A PNG image of one pixel.
+        private const string IconContent = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
         private HttpClient _originalClient;
+        private HttpClient _originalIconClient;
         private TimeSpan _originalRetryInterval;
 
         [SetUp]
         public void SetUp()
         {
             _originalClient = NuGet._client;
+            _originalIconClient = PackageDataExtensionToGUI._client;
             _originalRetryInterval = NuGet._retryInterval;
             NuGet._retryInterval = TimeSpan.Zero;
             NuGet.DeleteCache();
+            PackageDataExtensionToGUI.DeleteCache();
         }
 
         [TearDown]
         public void TearDown()
         {
             NuGet._client = _originalClient;
+            PackageDataExtensionToGUI._client = _originalIconClient;
             NuGet._retryInterval = _originalRetryInterval;
             NuGet.DeleteCache();
+            PackageDataExtensionToGUI.DeleteCache();
         }
 
         [UnityTest]
@@ -125,6 +134,64 @@ namespace kumaS.NuGetImporter.Editor.Tests
             yield return ChangeTimeoutDuringRequestThatFails(() => NuGet.GetCatalog(PackageName));
         }
 
+        // The interval of retrying to get an icon is fixed, so this test takes as many seconds as the retry limit.
+        [UnityTest]
+        [Timeout(20000)]
+        public IEnumerator TimeoutCanBeChangedDuringGettingIconThatFails()
+        {
+            var isResponseReady = new TaskCompletionSource<bool>();
+            SetIconResponses(async _ =>
+            {
+                await isResponseReady.Task;
+                return await CreateErrorResponse();
+            });
+            Catalog catalog = CreateCatalogWithIcon("https://stub.test/icon.png");
+            Task failure = catalog.GetIcon(Version);
+            Task timeoutChange = PackageDataExtensionToGUI.SetTimeout(TimeSpan.FromSeconds(200));
+            isResponseReady.SetResult(true);
+            yield return failure.AsEnumerator(false);
+            Assert.That(failure.IsFaulted, Is.True);
+
+            yield return timeoutChange.AsEnumerator();
+            Assert.That(PackageDataExtensionToGUI._client.Timeout, Is.EqualTo(TimeSpan.FromSeconds(200)));
+            SetIconResponses(_ => CreateIconResponse());
+            yield return catalog.GetIcon(Version).AsEnumerator();
+            Assert.That(catalog.icon != null, Is.True);
+        }
+
+        [UnityTest]
+        [Timeout(10000)]
+        public IEnumerator PackagesWithTheSameIconCanGetItDuringChangeOfTimeout()
+        {
+            var isResponseReady = new TaskCompletionSource<bool>();
+            SetIconResponses(async _ =>
+            {
+                await isResponseReady.Task;
+                return await CreateIconResponse();
+            });
+
+            async Task ChangeTimeout()
+            {
+                await PackageDataExtensionToGUI.SetTimeout(TimeSpan.FromSeconds(200));
+                // The change replaced the stubbed client. Without Task.Yield, the first request would end before the second one starts.
+                SetIconResponses(async _ =>
+                {
+                    await Task.Yield();
+                    return await CreateIconResponse();
+                });
+            }
+
+            Task requestInProgress = CreateCatalogWithIcon("https://stub.test/other.png").GetIcon(Version);
+            Task timeoutChange = ChangeTimeout();
+            Catalog first = CreateCatalogWithIcon("https://stub.test/icon.png");
+            Catalog second = CreateCatalogWithIcon("https://stub.test/icon.png");
+            Task gettingIcons = Task.WhenAll(first.GetIcon(Version), second.GetIcon(Version));
+            isResponseReady.SetResult(true);
+            yield return Task.WhenAll(requestInProgress, timeoutChange, gettingIcons).AsEnumerator();
+            Assert.That(first.icon != null, Is.True);
+            Assert.That(second.icon, Is.SameAs(first.icon));
+        }
+
         private static IEnumerator FailToGetCatalogAndGetItAgain()
         {
             Task<Catalog> failure = NuGet.GetCatalog(PackageName);
@@ -184,6 +251,21 @@ namespace kumaS.NuGetImporter.Editor.Tests
             NuGet._client = new HttpClient(new StubHandler(getResponse));
         }
 
+        /// <param name="getResponse">
+        /// <para>Returns the response to the request of an icon. The argument is the requested URL.</para>
+        /// <para>アイコンのリクエストへの応答を返す。引数は、リクエストされたURL。</para>
+        /// </param>
+        private static void SetIconResponses(Func<string, Task<HttpResponseMessage>> getResponse)
+        {
+            PackageDataExtensionToGUI._client = new HttpClient(new StubHandler(getResponse));
+        }
+
+        private static Catalog CreateCatalogWithIcon(string iconUrl)
+        {
+            var catalogEntry = new Catalogentry { version = Version, iconUrl = iconUrl };
+            return new Catalog { items = new[] { new Item { items = new[] { new Item1 { catalogEntry = catalogEntry } } } } };
+        }
+
         private static Task<HttpResponseMessage> CreateSuccessfulResponse(string url)
         {
             if (url == FirstPageUrl || url == SecondPageUrl)
@@ -201,6 +283,12 @@ namespace kumaS.NuGetImporter.Editor.Tests
         private static Task<HttpResponseMessage> CreateResponse(string body)
         {
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        }
+
+        private static Task<HttpResponseMessage> CreateIconResponse()
+        {
+            var content = new ByteArrayContent(Convert.FromBase64String(IconContent));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
         }
 
         private static Task<HttpResponseMessage> CreateErrorResponse()
