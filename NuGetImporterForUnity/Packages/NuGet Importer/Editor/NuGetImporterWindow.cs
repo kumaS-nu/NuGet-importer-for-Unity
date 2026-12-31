@@ -28,7 +28,23 @@ namespace kumaS.NuGetImporter.Editor
         private Vector2 _packagesScroll = Vector2.zero;
         private Vector2 _detailScroll = Vector2.zero;
 
-        private bool _isAddingPackages;
+        /// <summary>
+        /// <para>State of adding the next packages to the end of the search result.</para>
+        /// <para>検索結果の末尾に、続きのパッケージを加える処理の状態。</para>
+        /// </summary>
+        private enum AddingState
+        {
+            Ready,
+            Adding,
+
+            // The last attempt failed. The next attempt waits for the user to scroll or search again,
+            // because the end of the list is still displayed and every repaint would repeat the request.
+            Failed
+        }
+
+        // A script reload stops the adding and discards the list, so the state must not be restored after it.
+        [NonSerialized]
+        private AddingState _addingState;
         private readonly object _lockAddingPackages = new object();
 
         private int Selected
@@ -414,6 +430,8 @@ namespace kumaS.NuGetImporter.Editor
                         _searchPackages.Clear();
                     }
 
+                    AllowAddingAfterFailure();
+
                     if (_selected == 0)
                     {
                         if (searchQuery == _inputText)
@@ -550,6 +568,12 @@ namespace kumaS.NuGetImporter.Editor
                            GUILayout.MinWidth(position.width / 2)
                        ))
                 {
+                    // Scrolling down at the bottom does not change the position, so the event is checked too.
+                    if (Event.current.type == EventType.ScrollWheel || packagesScrollView.scrollPosition != _packagesScroll)
+                    {
+                        AllowAddingAfterFailure();
+                    }
+
                     _packagesScroll = packagesScrollView.scrollPosition;
                     if (_selected == 0)
                     {
@@ -634,16 +658,27 @@ namespace kumaS.NuGetImporter.Editor
             }
         }
 
+        private void AllowAddingAfterFailure()
+        {
+            lock (_lockAddingPackages)
+            {
+                if (_addingState == AddingState.Failed)
+                {
+                    _addingState = AddingState.Ready;
+                }
+            }
+        }
+
         private async Task SearchAditionalPackage()
         {
             lock (_lockAddingPackages)
             {
-                if (_isAddingPackages)
+                if (_addingState != AddingState.Ready)
                 {
                     return;
                 }
 
-                _isAddingPackages = true;
+                _addingState = AddingState.Adding;
             }
 
             int nowPackages;
@@ -656,7 +691,7 @@ namespace kumaS.NuGetImporter.Editor
             {
                 lock (_lockAddingPackages)
                 {
-                    _isAddingPackages = false;
+                    _addingState = AddingState.Ready;
                 }
 
                 return;
@@ -665,35 +700,54 @@ namespace kumaS.NuGetImporter.Editor
             _progress = 0.25f;
             _progressText = "Getting package list";
             var searchQuery = _inputText;
-            SearchResult searchResult = await NuGet.SearchPackage(_inputText, nowPackages, prerelease: true);
-            _progress = 0.5f;
-            _progressText = "Getting icons";
-
-            var tasks = new List<Task>();
-            foreach (Datum search in searchResult.data)
+            var isFailed = false;
+            try
             {
-                tasks.Add(search.GetIcon());
-            }
+                SearchResult searchResult = await NuGet.SearchPackage(_inputText, nowPackages, prerelease: true);
+                _progress = 0.5f;
+                _progressText = "Getting icons";
 
-            lock (_searchPackages)
-            {
-                _hitPackages = searchResult.totalHits;
-            }
+                var tasks = new List<Task>();
+                foreach (Datum search in searchResult.data)
+                {
+                    tasks.Add(search.GetIcon());
+                }
 
-            await Task.WhenAll(tasks);
-            if (searchQuery == _inputText && _selected == 0 && nowPackages == _searchPackages.Count)
-            {
-                _progress = 0.75f;
-                _progressText = "Organizing datas";
                 lock (_searchPackages)
                 {
-                    _searchPackages.AddRange(searchResult.data);
+                    _hitPackages = searchResult.totalHits;
                 }
+
+                try
+                {
+                    await Task.WhenAll(tasks);
+                }
+                catch (Exception e)
+                {
+                    // The packages are added without the icons that could not be obtained.
+                    Debug.LogException(e);
+                }
+
+                if (searchQuery == _inputText && _selected == 0 && nowPackages == _searchPackages.Count)
+                {
+                    _progress = 0.75f;
+                    _progressText = "Organizing datas";
+                    lock (_searchPackages)
+                    {
+                        _searchPackages.AddRange(searchResult.data);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                // If the search word has changed, the failure has nothing to do with the new list.
+                isFailed = searchQuery == _inputText;
+                Debug.LogException(e);
             }
 
             lock (_lockAddingPackages)
             {
-                _isAddingPackages = false;
+                _addingState = isFailed ? AddingState.Failed : AddingState.Ready;
             }
 
             Repaint();
