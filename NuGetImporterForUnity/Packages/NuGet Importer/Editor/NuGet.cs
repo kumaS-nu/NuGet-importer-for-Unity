@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -51,7 +50,7 @@ namespace kumaS.NuGetImporter.Editor
         /// </value>
         internal static readonly Dictionary<string, Catalog> CatalogCache = new Dictionary<string, Catalog>();
         private static readonly List<string> CatalogLog = new List<string>();
-        private static readonly Dictionary<string, Task<string>> GettingCatalogs = new Dictionary<string, Task<string>>();
+        private static readonly Dictionary<string, Task<Catalog>> GettingCatalogs = new Dictionary<string, Task<Catalog>>();
 
         /// <summary>
         /// <para>Initialize the API endpoint.</para>
@@ -136,7 +135,14 @@ namespace kumaS.NuGetImporter.Editor
 
         private static async Task SetWebClientTasks()
         {
-            await Task.WhenAll(WorkingTask.Values.ToArray());
+            try
+            {
+                await Task.WhenAll(WorkingTask.Values.ToArray());
+            }
+            catch (Exception)
+            {
+                // The callers of the requests receive the exceptions. Here, only the end of the requests matters.
+            }
             _client.Dispose();
             lock (TimeoutStack)
             {
@@ -225,9 +231,14 @@ namespace kumaS.NuGetImporter.Editor
             var id = Guid.NewGuid();
             Task<SearchResult> task = GetSearchResult(query);
             WorkingTask.Add(id, task);
-            SearchResult ret = await task;
-            WorkingTask.Remove(id);
-            return ret;
+            try
+            {
+                return await task;
+            }
+            finally
+            {
+                WorkingTask.Remove(id);
+            }
         }
 
         private static async Task<SearchResult> GetSearchResult(string query)
@@ -248,10 +259,16 @@ namespace kumaS.NuGetImporter.Editor
             {
                 GettingSearches.Add(query, task);
             }
-            await task;
-            lock (GettingSearches)
+            try
             {
-                GettingSearches.Remove(query);
+                await task;
+            }
+            finally
+            {
+                lock (GettingSearches)
+                {
+                    GettingSearches.Remove(query);
+                }
             }
 
             lock (SearchCache)
@@ -263,7 +280,7 @@ namespace kumaS.NuGetImporter.Editor
         private static async Task GetQueryResult(string query)
         {
             IEnumerable<Func<Task<string>>> request = SearchQueryService.Select<string, Func<Task<string>>>(endpoint => { return () => _client.GetStringAsync(endpoint + query); });
-            var responseText = await GetResponseWithRetry(GettingSearches, query, request.ToArray());
+            var responseText = await GetResponseWithRetry(request.ToArray());
             SearchResult result = JsonUtility.FromJson<SearchResult>(RefineJson(responseText));
             lock (SearchCache)
             {
@@ -278,7 +295,7 @@ namespace kumaS.NuGetImporter.Editor
             }
         }
 
-        private static async Task<string> GetResponseWithRetry(IDictionary getting, string key, params Func<Task<string>>[] actions)
+        private static async Task<string> GetResponseWithRetry(params Func<Task<string>>[] actions)
         {
             var tryLimit = NuGetImporterSettings.Instance.RetryLimit + 1;
             var totalTryCount = tryLimit * actions.Length;
@@ -296,7 +313,6 @@ namespace kumaS.NuGetImporter.Editor
                     {
                         if (totalTryCount <= 0)
                         {
-                            getting.Remove(key);
                             throw;
                         }
                         await Task.Delay(_retryInterval);
@@ -504,35 +520,49 @@ namespace kumaS.NuGetImporter.Editor
             var id = Guid.NewGuid();
             Task<Catalog> task = GetCatalogResult(packageName);
             WorkingTask.Add(id, task);
-            Catalog ret = await task;
-            WorkingTask.Remove(id);
-            return ret;
+            try
+            {
+                return await task;
+            }
+            finally
+            {
+                WorkingTask.Remove(id);
+            }
         }
 
         private static async Task<Catalog> GetCatalogResult(string packageName)
         {
-            var isGetting = false;
+            Task<Catalog> task;
             lock (GettingCatalogs)
             {
-                isGetting = GettingCatalogs.ContainsKey(packageName);
+                GettingCatalogs.TryGetValue(packageName, out task);
             }
-            if (isGetting)
+            if (task != null)
             {
-                await GettingCatalogs[packageName];
-                while (GettingCatalogs.ContainsKey(packageName))
+                return await task;
+            }
+
+            task = FetchCatalog(packageName);
+            lock (GettingCatalogs)
+            {
+                GettingCatalogs.Add(packageName, task);
+            }
+            try
+            {
+                return await task;
+            }
+            finally
+            {
+                lock (GettingCatalogs)
                 {
-                    await Task.Delay(100);
+                    GettingCatalogs.Remove(packageName);
                 }
-                return CatalogCache[packageName];
             }
+        }
 
-            using Task<string> request = GetResponseWithRetry(GettingCatalogs, packageName, () => _client.GetStringAsync(_registrationsBaseUrl + packageName.ToLowerInvariant() + "/index.json"));
-            lock (GettingCatalogs)
-            {
-                GettingCatalogs.Add(packageName, request);
-            }
-
-            var responseText = await request;
+        private static async Task<Catalog> FetchCatalog(string packageName)
+        {
+            var responseText = await GetResponseWithRetry(() => _client.GetStringAsync(_registrationsBaseUrl + packageName.ToLowerInvariant() + "/index.json"));
             Catalog catalog = JsonUtility.FromJson<Catalog>(RefineJson(responseText));
             if (catalog.items[0].items == null)
             {
@@ -554,14 +584,7 @@ namespace kumaS.NuGetImporter.Editor
                     CatalogCache.Remove(delete);
                 }
             }
-            lock (GettingCatalogs)
-            {
-                GettingCatalogs.Remove(packageName);
-            }
-            lock (CatalogCache)
-            {
-                return CatalogCache[packageName];
-            }
+            return catalog;
         }
 
         private static async Task GetItem(Catalog catalog, int index)
@@ -606,7 +629,7 @@ namespace kumaS.NuGetImporter.Editor
 
             var id = Guid.NewGuid();
             var url = catalogEntry.nuget_id;
-            Task<string> task = GetResponseWithRetry(new Dictionary<string, Task>(), url, () => _client.GetStringAsync(url));
+            Task<string> task = GetResponseWithRetry(() => _client.GetStringAsync(url));
             WorkingTask.Add(id, task);
             string responseText;
             try

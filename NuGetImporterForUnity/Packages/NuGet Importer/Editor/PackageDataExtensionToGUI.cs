@@ -21,8 +21,11 @@ namespace kumaS.NuGetImporter.Editor
     /// </summary>
     public static class PackageDataExtensionToGUI
     {
-        private static HttpClient _client = new HttpClient();
-        private static readonly Dictionary<string, Task> Getting = new Dictionary<string, Task>();
+        /// <value>
+        /// <para>For test.</para>
+        /// </value>
+        internal static HttpClient _client = CreateHttpClient(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
+        private static readonly Dictionary<string, Task<Texture2D>> Getting = new Dictionary<string, Task<Texture2D>>();
         private static readonly Dictionary<string, Texture2D> IconCache = new Dictionary<string, Texture2D>();
         private static readonly List<string> IconLog = new List<string>();
 
@@ -70,19 +73,34 @@ namespace kumaS.NuGetImporter.Editor
 
         private static async Task SetWebClientTasks()
         {
-            await Task.WhenAll(Getting.Values.ToArray());
+            try
+            {
+                await Task.WhenAll(Getting.Values.ToArray());
+            }
+            catch (Exception)
+            {
+                // The callers of the requests receive the exceptions. Here, only the end of the requests matters.
+            }
+
             _client.Dispose();
-            _client = new HttpClient(
+            lock (TimeoutStack)
+            {
+                _client = CreateHttpClient(TimeoutStack.Pop());
+                TimeoutStack.Clear();
+            }
+        }
+
+        private static HttpClient CreateHttpClient(TimeSpan timeout)
+        {
+            return new HttpClient(
                 new HttpClientHandler()
                 {
                     AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
                 }
-            );
-            lock (TimeoutStack)
+            )
             {
-                _client.Timeout = TimeoutStack.Pop();
-                TimeoutStack.Clear();
-            }
+                Timeout = timeout
+            };
         }
 
         /// <summary>
@@ -227,47 +245,14 @@ namespace kumaS.NuGetImporter.Editor
                 return;
             }
 
-            // The below code is the cache process.
-            lock (IconCache)
-            {
-                var haveIcon = IconCache.ContainsKey(data.iconUrl);
-                if (haveIcon)
-                {
-                    IconLog.Remove(data.iconUrl);
-                    IconLog.Add(data.iconUrl);
-                    data.icon = IconCache[data.iconUrl];
-                    return;
-                }
-            }
-
-            bool isGetting;
-            lock (Getting)
-            {
-                isGetting = Getting.ContainsKey(data.iconUrl);
-            }
-
-            var isSavemode = NuGetImporterSettings.Instance.IsNetworkSavemode;
-            if (isSavemode)
+            // Cached icons are displayed even in the network save mode.
+            if (NuGetImporterSettings.Instance.IsNetworkSavemode && !IconCache.ContainsKey(data.iconUrl))
             {
                 data.icon = null;
                 return;
             }
 
-            if (!isGetting)
-            {
-                lock (Getting)
-                {
-                    Getting.Add(data.iconUrl, GetIcon(data.iconUrl));
-                }
-            }
-
-            await Getting[data.iconUrl];
-            lock (Getting)
-            {
-                Getting.Remove(data.iconUrl);
-            }
-
-            data.icon = IconCache[data.iconUrl];
+            data.icon = await GetIcon(data.iconUrl);
         }
 
         /// <summary>
@@ -755,48 +740,58 @@ namespace kumaS.NuGetImporter.Editor
                 return;
             }
 
+            data.icon = await GetIcon(d.iconUrl);
+        }
+
+        private static async Task<Texture2D> GetIcon(string url)
+        {
             // The below code is the cache process.
             lock (IconCache)
             {
-                var haveIcon = IconCache.ContainsKey(d.iconUrl);
-                if (haveIcon)
+                if (IconCache.TryGetValue(url, out Texture2D icon))
                 {
-                    IconLog.Remove(d.iconUrl);
-                    IconLog.Add(d.iconUrl);
-                    data.icon = IconCache[d.iconUrl];
-                    return;
+                    IconLog.Remove(url);
+                    IconLog.Add(url);
+                    return icon;
                 }
             }
 
-            var isGetting = false;
+            if (TimeoutSet.Any())
+            {
+                await Task.WhenAll(TimeoutSet.ToArray());
+            }
+
+            Task<Texture2D> task;
             lock (Getting)
             {
-                isGetting = Getting.ContainsKey(d.iconUrl);
+                Getting.TryGetValue(url, out task);
             }
 
-            if (!isGetting)
+            if (task != null)
             {
-                if (TimeoutSet.Any())
-                {
-                    await Task.WhenAll(TimeoutSet.ToArray());
-                }
+                return await task;
+            }
 
+            task = FetchIcon(url);
+            lock (Getting)
+            {
+                Getting.Add(url, task);
+            }
+
+            try
+            {
+                return await task;
+            }
+            finally
+            {
                 lock (Getting)
                 {
-                    Getting.Add(d.iconUrl, GetIcon(d.iconUrl));
+                    Getting.Remove(url);
                 }
             }
-
-            await Getting[d.iconUrl];
-            lock (Getting)
-            {
-                Getting.Remove(d.iconUrl);
-            }
-
-            data.icon = IconCache[d.iconUrl];
         }
 
-        private static async Task GetIcon(string url)
+        private static async Task<Texture2D> FetchIcon(string url)
         {
             var source = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             var tryCount = NuGetImporterSettings.Instance.RetryLimit + 1;
@@ -818,11 +813,6 @@ namespace kumaS.NuGetImporter.Editor
 
                     if (i >= tryCount - 1)
                     {
-                        lock (Getting)
-                        {
-                            Getting.Clear();
-                        }
-
                         throw;
                     }
 
@@ -834,6 +824,7 @@ namespace kumaS.NuGetImporter.Editor
             Graphics.ConvertTexture(source, texture);
             Object.DestroyImmediate(source);
             UpdateIconCache(url, texture);
+            return texture;
         }
 
         private static void UpdateIconCache(string url, Texture2D texture)
