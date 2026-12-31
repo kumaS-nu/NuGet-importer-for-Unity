@@ -87,15 +87,16 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(true);
         }
 
+        // Changing NuGetImporterSettings.Timeout saves the settings file, so the ChangeTimeout tests call NuGet.SetTimeout directly.
         [UnityTest]
         public IEnumerator ChangeTimeout1()
         {
-            NuGetImporterSettings.Instance.Timeout = 100;
+            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(300));
             var task = Task.Delay(1000);
             yield return task.AsEnumerator();
             Task<DataClasses.SearchResult> task1 = NuGet.SearchPackage();
             yield return task1.AsEnumerator();
-            NuGetImporterSettings.Instance.Timeout = 300;
+            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
             var task2 = Task.Delay(1000);
             yield return task2.AsEnumerator();
             Task<DataClasses.Catalog> task3 = NuGet.GetCatalog(task1.Result.data[0].id);
@@ -106,12 +107,12 @@ namespace kumaS.NuGetImporter.Editor.Tests
         [UnityTest]
         public IEnumerator ChangeTimeout2()
         {
-            NuGetImporterSettings.Instance.Timeout = 100;
+            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(300));
             var task = Task.Delay(1000);
             yield return task.AsEnumerator();
             Task<DataClasses.SearchResult> task1 = NuGet.SearchPackage();
             yield return task1.AsEnumerator();
-            NuGetImporterSettings.Instance.Timeout = 300;
+            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
             Task<DataClasses.Catalog> task2 = NuGet.GetCatalog(task1.Result.data[0].id);
             yield return task2.AsEnumerator();
             Assert.That(true);
@@ -120,11 +121,11 @@ namespace kumaS.NuGetImporter.Editor.Tests
         [UnityTest]
         public IEnumerator ChangeTimeout3()
         {
-            NuGetImporterSettings.Instance.Timeout = 100;
+            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(300));
             var task = Task.Delay(1000);
             yield return task.AsEnumerator();
             Task<DataClasses.SearchResult> task1 = NuGet.SearchPackage();
-            NuGetImporterSettings.Instance.Timeout = 300;
+            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
             yield return task1.AsEnumerator();
             Task<DataClasses.Catalog> task2 = NuGet.GetCatalog(task1.Result.data[0].id);
             yield return task2.AsEnumerator();
