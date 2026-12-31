@@ -249,10 +249,10 @@ namespace kumaS.NuGetImporter.Editor
 
                 var changed = timeout != value;
                 timeout = value;
-                _ = NuGet.SetTimeout(TimeSpan.FromSeconds(value));
-                _ = PackageDataExtensionToGUI.SetTimeout(TimeSpan.FromSeconds(value));
                 if (changed)
                 {
+                    _ = NuGet.SetTimeout(TimeSpan.FromSeconds(value));
+                    _ = PackageDataExtensionToGUI.SetTimeout(TimeSpan.FromSeconds(value));
                     Save();
                 }
             }

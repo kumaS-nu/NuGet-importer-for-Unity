@@ -24,7 +24,7 @@ namespace kumaS.NuGetImporter.Editor
         /// <value>
         /// <para>For test.</para>
         /// </value>
-        internal static HttpClient _client = new HttpClient();
+        internal static HttpClient _client = CreateHttpClient(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
         private static readonly Dictionary<string, Task<Texture2D>> Getting = new Dictionary<string, Task<Texture2D>>();
         private static readonly Dictionary<string, Texture2D> IconCache = new Dictionary<string, Texture2D>();
         private static readonly List<string> IconLog = new List<string>();
@@ -83,17 +83,24 @@ namespace kumaS.NuGetImporter.Editor
             }
 
             _client.Dispose();
-            _client = new HttpClient(
+            lock (TimeoutStack)
+            {
+                _client = CreateHttpClient(TimeoutStack.Pop());
+                TimeoutStack.Clear();
+            }
+        }
+
+        private static HttpClient CreateHttpClient(TimeSpan timeout)
+        {
+            return new HttpClient(
                 new HttpClientHandler()
                 {
                     AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
                 }
-            );
-            lock (TimeoutStack)
+            )
             {
-                _client.Timeout = TimeoutStack.Pop();
-                TimeoutStack.Clear();
-            }
+                Timeout = timeout
+            };
         }
 
         /// <summary>
