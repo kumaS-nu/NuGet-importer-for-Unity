@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using System.Threading.Tasks;
 
 using kumaS.NuGetImporter.Editor.PackageOperation;
@@ -12,6 +13,12 @@ namespace kumaS.NuGetImporter.Editor.Tests
 {
     public class NetworkTest
     {
+        [SetUp]
+        public void SetUp()
+        {
+            NuGet.DeleteCache();
+        }
+
         [UnityTest]
         public IEnumerator SearchPackage()
         {
@@ -87,61 +94,63 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(true);
         }
 
-        // Changing NuGetImporterSettings.Timeout saves the settings file, so the ChangeTimeout tests call NuGet.SetTimeout directly.
+        // Changing NuGetImporterSettings.Timeout saves the settings file, so the ChangingTimeout tests call NuGet.SetTimeout directly.
         [UnityTest]
-        public IEnumerator ChangeTimeout1()
+        public IEnumerator ChangingTimeoutAllowsRequestsAfterChange()
         {
-            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(300));
-            var task = Task.Delay(1000);
-            yield return task.AsEnumerator();
-            Task<DataClasses.SearchResult> task1 = NuGet.SearchPackage();
-            yield return task1.AsEnumerator();
-            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
-            var task2 = Task.Delay(1000);
-            yield return task2.AsEnumerator();
-            Task<DataClasses.Catalog> task3 = NuGet.GetCatalog(task1.Result.data[0].id);
-            yield return task3.AsEnumerator();
-            Assert.That(true);
+            yield return NuGet.SetTimeout(TimeSpan.FromSeconds(300)).AsEnumerator();
+            Task<DataClasses.SearchResult> search = NuGet.SearchPackage();
+            yield return AssertRequestsSucceed(search);
+            yield return NuGet.SetTimeout(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout)).AsEnumerator();
+            yield return AssertRequestsSucceed(NuGet.GetCatalog(search.Result.data[0].id));
         }
 
         [UnityTest]
-        public IEnumerator ChangeTimeout2()
+        public IEnumerator ChangingTimeoutDuringSearchAllowsRequestsBeforeChangeCompletes()
         {
-            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(300));
-            var task = Task.Delay(1000);
-            yield return task.AsEnumerator();
-            Task<DataClasses.SearchResult> task1 = NuGet.SearchPackage();
-            yield return task1.AsEnumerator();
-            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
-            Task<DataClasses.Catalog> task2 = NuGet.GetCatalog(task1.Result.data[0].id);
-            yield return task2.AsEnumerator();
-            Assert.That(true);
+            yield return NuGet.SetTimeout(TimeSpan.FromSeconds(300)).AsEnumerator();
+            Task<DataClasses.SearchResult> search = NuGet.SearchPackage();
+            Task timeoutChange = NuGet.SetTimeout(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
+            Task<DataClasses.Catalog> catalog = NuGet.GetCatalog("Newtonsoft.Json");
+            Assert.That(timeoutChange.IsCompleted, Is.False);
+            yield return AssertRequestsSucceed(search, catalog);
         }
 
         [UnityTest]
-        public IEnumerator ChangeTimeout3()
+        public IEnumerator ChangingTimeoutDuringSearchAllowsRequestsAfterChange()
         {
-            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(300));
-            var task = Task.Delay(1000);
-            yield return task.AsEnumerator();
-            Task<DataClasses.SearchResult> task1 = NuGet.SearchPackage();
-            _ = NuGet.SetTimeout(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
-            yield return task1.AsEnumerator();
-            Task<DataClasses.Catalog> task2 = NuGet.GetCatalog(task1.Result.data[0].id);
-            yield return task2.AsEnumerator();
-            Assert.That(true);
+            yield return NuGet.SetTimeout(TimeSpan.FromSeconds(300)).AsEnumerator();
+            Task<DataClasses.SearchResult> search = NuGet.SearchPackage();
+            Task timeoutChange = NuGet.SetTimeout(TimeSpan.FromSeconds(NuGetImporterSettings.Instance.Timeout));
+            yield return AssertRequestsSucceed(search);
+            yield return timeoutChange.AsEnumerator();
+            yield return AssertRequestsSucceed(NuGet.GetCatalog(search.Result.data[0].id));
         }
 
         [UnityTest]
         public IEnumerator InitializeAPIEndPointDoesNotThrowAfterRequest()
         {
-            NuGet.DeleteCache();
             Task<DataClasses.SearchResult> task = NuGet.SearchPackage();
             yield return task.AsEnumerator();
             NuGet.InitializeAPIEndPoint();
             var task1 = Task.Delay(1000);
             yield return task1.AsEnumerator();
             Assert.That(true);
+        }
+
+        private static IEnumerator AssertRequestsSucceed(params Task[] requests)
+        {
+            IEnumerator WaitForRequests()
+            {
+                Task allRequests = Task.WhenAll(requests);
+                yield return allRequests.AsEnumerator();
+                // AsEnumerator does not throw when a request is cancelled.
+                Assert.That(allRequests.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            }
+
+            // Results in the cache are returned at once, without a request. This is checked here because WaitForRequests may start later.
+            Assert.That(requests.Select(request => request.IsCompleted), Is.All.False);
+            return WaitForRequests();
         }
     }
 }
