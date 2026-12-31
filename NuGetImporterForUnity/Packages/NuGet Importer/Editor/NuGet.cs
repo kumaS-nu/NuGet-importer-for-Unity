@@ -589,7 +589,7 @@ namespace kumaS.NuGetImporter.Editor
 
         private static async Task GetItem(Catalog catalog, int index)
         {
-            var itemText = await _client.GetStringAsync(catalog.items[index].nuget_id);
+            var itemText = await GetResponseWithRetry(() => _client.GetStringAsync(catalog.items[index].nuget_id));
             catalog.items[index] = JsonUtility.FromJson<Item>(RefineJson(itemText));
         }
 

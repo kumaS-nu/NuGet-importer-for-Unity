@@ -85,6 +85,19 @@ namespace kumaS.NuGetImporter.Editor.Tests
 
         [UnityTest]
         [Timeout(10000)]
+        public IEnumerator GettingCatalogRetriesPageThatFailedOnce()
+        {
+            var secondPageRequestCount = 0;
+            SetResponses(url => url == SecondPageUrl && ++secondPageRequestCount == 1 ? CreateErrorResponse() : CreateSuccessfulResponse(url));
+            Task<Catalog> catalog = NuGet.GetCatalog(PackageName);
+            yield return catalog.AsEnumerator();
+            Assert.That(catalog.IsCompleted, Is.True);
+            Assert.That(catalog.Result.GetAllCatalogEntry(), Has.Length.EqualTo(2));
+            Assert.That(secondPageRequestCount, Is.EqualTo(2));
+        }
+
+        [UnityTest]
+        [Timeout(10000)]
         public IEnumerator AllCallersGettingTheSameCatalogReceiveTheErrorOfTheRequest()
         {
             var isSecondPageReady = new TaskCompletionSource<bool>();
