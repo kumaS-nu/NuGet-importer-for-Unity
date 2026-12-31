@@ -238,6 +238,8 @@ namespace kumaS.NuGetImporter.Editor
                     {
                         if (await IsNeedToFix())
                         {
+                            // The repair gets the catalogs one by one, so get them together first. Otherwise, tests run from the command line can start before the packages are restored.
+                            await LoadInstalledCatalogs();
                             await FixPackagesAsync(false);
                         }
                     }
@@ -250,6 +252,7 @@ namespace kumaS.NuGetImporter.Editor
                     {
                         if (await IsNeedToFix())
                         {
+                            await LoadInstalledCatalogs();
                             if (EditorUtility.DisplayDialog(
                                     "NuGet importer",
                                     "Some packages are not installed, or have duplicate entries in packages.config. Do you want to repair them?",
@@ -746,11 +749,9 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Does the directory for the specified package exist?</para>
         /// <para>指定したパッケージのディレクトリは存在するか。</para>
         /// </summary>
-        public static async Task<bool> IsPackageCorrectlyInstalled(Package package)
+        public static Task<bool> IsPackageCorrectlyInstalled(Package package)
         {
-            PackagePathSolverBase pathSolver = GetPackagePathSolver();
-            var installPath = await pathSolver.InstallPath(package);
-            return Directory.Exists(installPath);
+            return Task.FromResult(GetPackagePathSolver().IsPlaced(package));
         }
 
         /// <summary>

@@ -12,6 +12,8 @@ namespace kumaS.NuGetImporter.Editor
     /// </summary>
     internal class UPMPathSolver : PackagePathSolverBase
     {
+        private static string PackagesPath { get => PackageManager.DataPath.Replace("Assets", "Packages"); }
+
         /// <inheritdoc/>
         internal override Task<string> InstallPath(Package package)
         {
@@ -23,7 +25,14 @@ namespace kumaS.NuGetImporter.Editor
         {
             Catalog catalog = await NuGet.GetCatalog(packageName);
             Catalogentry selectedCatalog = catalog.GetAllCatalogEntry().First(entry => entry.version == version);
-            return Path.Combine(PackageManager.DataPath.Replace("Assets", "Packages"), selectedCatalog.id);
+            return Path.Combine(PackagesPath, selectedCatalog.id);
+        }
+
+        /// <inheritdoc/>
+        internal override bool IsPlaced(Package package)
+        {
+            // The directory is named after the ID in the catalog, which can be spelled in a different case from packages.config.
+            return Directory.GetDirectories(PackagesPath).Any(directory => package.ID == Path.GetFileName(directory));
         }
     }
 }

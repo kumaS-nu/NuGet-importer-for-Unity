@@ -46,6 +46,20 @@ namespace kumaS.NuGetImporter.Editor
         internal abstract Task<string> InstallPath(string packageName, string version);
 
         /// <summary>
+        /// <para>Whether the directory of the package exists. Unlike getting the path, this does not need network access.</para>
+        /// <para>パッケージのディレクトリが存在するか。パスの取得と違い、通信を必要としない。</para>
+        /// </summary>
+        /// <param name="package">
+        /// <para>Target package.</para>
+        /// <para>対象のパッケージ。</para>
+        /// </param>
+        /// <returns>
+        /// <para>True if the directory exists.</para>
+        /// <para>ディレクトリが存在するとき、true。</para>
+        /// </returns>
+        internal abstract bool IsPlaced(Package package);
+
+        /// <summary>
         /// <para>Get the path to the top directory of the analyzer.</para>
         /// <para>アナライザーのトップディレクトリのパスを取得。</para>
         /// </summary>
