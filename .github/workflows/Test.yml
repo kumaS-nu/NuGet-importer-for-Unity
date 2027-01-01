@@ -44,6 +44,8 @@ jobs:
           unityVersion: ${{ matrix.unityVersion }}
           testMode: ${{ matrix.testMode }}
           artifactsPath: ${{ matrix.testMode }}-artifacts
+          # Without this, every release of the CLI would be used at once. Dependabot does not update it.
+          cliVersion: v0.1.86
       # unity-test-runner succeeds even when no tests run, which can happen when the test assembly is not compiled.
       - name: check that a test passed
         run: grep -qE '<test-run [^>]*\bpassed="[1-9]' "${{ steps.tests.outputs.artifactsPath }}/${{ matrix.testMode }}-results.xml" || { echo "::error::No tests passed. The test assembly may not have been compiled. See the log of the test step."; exit 1; }
