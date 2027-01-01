@@ -235,6 +235,16 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 }
             }
 
+            // What started Unity in batch mode waits only for this process, so it could not receive the result after a restart.
+            if (nativePackages.Any() && UnityEngine.Application.isBatchMode)
+            {
+                return new OperationResult(
+                    OperationState.Cancel,
+                    "The editor has to be restarted to change the below packages, because they have native plugins. This is not possible in batch mode. Open the project in the editor, and repair or change them there.\n\n"
+                    + string.Join("\n", nativePackages.Select(package => $"{package.ID} {package.Version}"))
+                );
+            }
+
             if (IsConfirmToUser)
             {
                 if (!await ConfirmToUser(installPackages, uninstallPackages, nativePackages))
