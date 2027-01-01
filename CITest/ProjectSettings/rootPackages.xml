@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <packages xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <package id="ZString" version="2.4.4" targetFramework="netstandard2.0" allowedVersions="[2.4.4]" />
+  <package id="SQLitePCLRaw.lib.e_sqlite3" version="2.1.11" targetFramework="netstandard2.0" allowedVersions="[2.1.11]" />
 </packages>

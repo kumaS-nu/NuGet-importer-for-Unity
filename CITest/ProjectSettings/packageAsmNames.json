@@ -23,6 +23,10 @@
             "fileNames": [
                 "System.Runtime.CompilerServices.Unsafe"
             ]
+        },
+        {
+            "packageName": "SQLitePCLRaw.lib.e_sqlite3",
+            "fileNames": []
         }
     ]
 }
