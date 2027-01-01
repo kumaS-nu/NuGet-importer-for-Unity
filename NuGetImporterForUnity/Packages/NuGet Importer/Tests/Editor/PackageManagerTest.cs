@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 using kumaS.NuGetImporter.Editor.DataClasses;
@@ -116,6 +117,58 @@ namespace kumaS.NuGetImporter.Editor.Tests
             yield return brokenPackages.AsEnumerator();
 
             Assert.That(brokenPackages.Result, Is.EqualTo(new[] { notPlaced }));
+        }
+
+        [Test]
+        public void RestOfTheTaskRunsOnTheMainThreadWhileWaiting()
+        {
+            var endedThreadId = 0;
+
+            async Task Continue()
+            {
+                await Task.Run(() => { });
+                // Yield always leaves the rest to the main thread, even if the task before it has already ended.
+                await Task.Yield();
+                endedThreadId = Thread.CurrentThread.ManagedThreadId;
+            }
+
+            PackageManager.WaitOnMainThread(Continue());
+
+            Assert.That(endedThreadId, Is.EqualTo(Thread.CurrentThread.ManagedThreadId));
+        }
+
+        [Test]
+        public void ExceptionOfTheTaskIsThrownAfterWaiting()
+        {
+            async Task Fail()
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("Test");
+            }
+
+            Assert.That(
+                () => PackageManager.WaitOnMainThread(Fail()),
+                Throws.InvalidOperationException.With.Message.EqualTo("Test")
+            );
+        }
+
+        [Test]
+        public void WaitContinuesEvenIfOtherCodeFails()
+        {
+            var isEnded = false;
+
+            async Task Continue()
+            {
+                await Task.Yield();
+                isEnded = true;
+            }
+
+            SynchronizationContext.Current.Post(_ => throw new InvalidOperationException("Other code"), null);
+            LogAssert.Expect(LogType.Exception, "InvalidOperationException: Other code");
+
+            PackageManager.WaitOnMainThread(Continue());
+
+            Assert.That(isEnded, Is.True);
         }
 
         private static void FailAllRequests()

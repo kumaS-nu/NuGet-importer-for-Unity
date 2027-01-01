@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Serialization;
 
@@ -202,6 +203,45 @@ namespace kumaS.NuGetImporter.Editor
 
             DataPath = Application.dataPath;
 
+            // Unity does not wait for asynchronous processes before it starts the tests or the method given in the command line, so wait here until the packages are restored.
+            WaitOnMainThread(PreparePackagesAsync());
+
+            await LoadInstalledCatalogs();
+            NuGetImporterWindow.Initialize();
+        }
+
+        /// <summary>
+        /// <para>Wait until the task ends, without returning the control to the editor. The rest of the task runs on the main thread while waiting. An exception of the task is thrown as it is.</para>
+        /// <para>エディタに制御を戻さずに、タスクが終わるまで待つ。待つあいだ、タスクの続きをメインスレッドで実行する。タスクの例外は、そのまま投げる。</para>
+        /// </summary>
+        /// <param name="task">
+        /// <para>Task to wait for.</para>
+        /// <para>待つタスク。</para>
+        /// </param>
+        internal static void WaitOnMainThread(Task task)
+        {
+            // Unity has no public method to run the continuations waiting for the main thread, so call the internal one that the editor calls in every update.
+            var runContinuations = (Action)Delegate.CreateDelegate(typeof(Action), SynchronizationContext.Current, "Exec");
+            while (!task.IsCompleted)
+            {
+                try
+                {
+                    runContinuations();
+                }
+                catch (Exception e)
+                {
+                    // The exceptions of the task are kept in the task. This one comes from other code that also waits for the main thread, so it must not stop the wait.
+                    UnityEngine.Debug.LogException(e);
+                }
+
+                Thread.Sleep(1);
+            }
+
+            task.GetAwaiter().GetResult();
+        }
+
+        private static async Task PreparePackagesAsync()
+        {
             await RebootProcessAsync();
 
             // The code that depends on the packages can be compiled if they are placed, whether or not their catalogs can be obtained.
@@ -219,9 +259,6 @@ namespace kumaS.NuGetImporter.Editor
             {
                 PackageReadyState.SetReady();
             }
-
-            await LoadInstalledCatalogs();
-            NuGetImporterWindow.Initialize();
         }
 
         /// <summary>
@@ -271,7 +308,7 @@ namespace kumaS.NuGetImporter.Editor
                         // Unity reloads the scripts even after the repair fails, so without this the repair would be repeated endlessly.
                         if (!SessionState.GetBool(IsRepairAttemptedKey, false) && await IsNeedToFix())
                         {
-                            // The repair gets the catalogs one by one, so get them together first. Otherwise, tests run from the command line can start before the packages are restored.
+                            // The repair gets the catalogs one by one, so get them together first to shorten the wait.
                             await LoadInstalledCatalogs();
                             SessionState.SetBool(IsRepairAttemptedKey, true);
                             await FixPackagesAsync(false);
