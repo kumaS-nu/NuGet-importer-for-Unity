@@ -194,6 +194,12 @@ namespace kumaS.NuGetImporter.Editor
         [InitializeOnLoadMethod]
         public static async void Boot()
         {
+            // Otherwise, another process could repair the packages at the same time as the main process.
+            if (!EditorProcess.IsMain)
+            {
+                return;
+            }
+
             DataPath = Application.dataPath;
 
             await RebootProcessAsync();

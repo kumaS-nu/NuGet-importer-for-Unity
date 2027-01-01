@@ -62,6 +62,11 @@ namespace kumaS.NuGetImporter.Editor
         [InitializeOnLoadMethod]
         public static async void InitializeAPIEndPoint()
         {
+            if (!EditorProcess.IsMain)
+            {
+                return;
+            }
+
             var responseText = await _client.GetStringAsync("https://api.nuget.org/v3/index.json");
             APIList apiList = JsonUtility.FromJson<APIList>(RefineJson(responseText));
             var searchQueryServices = new List<string>();
