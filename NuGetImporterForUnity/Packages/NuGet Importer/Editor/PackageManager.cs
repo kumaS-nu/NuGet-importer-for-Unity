@@ -23,6 +23,8 @@ namespace kumaS.NuGetImporter.Editor
     /// </summary>
     public static partial class PackageManager
     {
+        private const string IsRepairAttemptedKey = "kumaS.NuGetImporter.IsRepairAttempted";
+
         private static bool working = false;
         private static readonly XmlSerializer serializer = InstalledPackages.Serializer;
 
@@ -260,10 +262,12 @@ namespace kumaS.NuGetImporter.Editor
                 {
                     try
                     {
-                        if (await IsNeedToFix())
+                        // Unity reloads the scripts even after the repair fails, so without this the repair would be repeated endlessly.
+                        if (!SessionState.GetBool(IsRepairAttemptedKey, false) && await IsNeedToFix())
                         {
                             // The repair gets the catalogs one by one, so get them together first. Otherwise, tests run from the command line can start before the packages are restored.
                             await LoadInstalledCatalogs();
+                            SessionState.SetBool(IsRepairAttemptedKey, true);
                             await FixPackagesAsync(false);
                         }
                     }

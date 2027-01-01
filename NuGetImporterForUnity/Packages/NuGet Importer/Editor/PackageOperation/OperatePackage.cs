@@ -54,6 +54,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             }
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
+            PackageManagedPluginList[] pluginLists = PackageManager.PackageAsmNames.managedList.ToArray();
             try
             {
                 EditorUtility.DisplayProgressBar("NuGet importer", "Solving dependency", 0);
@@ -74,14 +75,45 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                     "Error occured!\nRolls back to before the operation.\nError :\n" + e.Message + "\n" + e.StackTrace,
                     "OK"
                 );
-                await Rollback(controlledPackages, operatorLock);
-                return new OperationResult(ret, "Rollback to before operation is complete.");
+                try
+                {
+                    await Rollback(controlledPackages, operatorLock);
+                    return new OperationResult(ret, "Rollback to before operation is complete.");
+                }
+                catch (Exception rollbackError)
+                {
+                    // The packages that could not be installed again must remain in the lists. Otherwise, they could not be repaired later.
+                    PackageManager.Installed.Package.Clear();
+                    PackageManager.Installed.Package.AddRange(controlledPackages.Installed);
+                    PackageManager.PackageAsmNames.managedList.Clear();
+                    PackageManager.PackageAsmNames.managedList.AddRange(pluginLists);
+
+                    PackagePathSolverBase pathSolver = PackageManager.GetPackagePathSolver();
+                    var message = DescribeFailedRollback(
+                        controlledPackages.Installed.Where(package => !pathSolver.IsPlaced(package)).ToArray(),
+                        rollbackError
+                    );
+                    UnityEngine.Debug.LogException(rollbackError);
+                    UnityEngine.Debug.LogError("NuGet importer: " + message);
+                    return new OperationResult(ret, message);
+                }
             }
             finally
             {
                 operatorLock.result = ret;
                 _isOperated = true;
             }
+        }
+
+        private static string DescribeFailedRollback(ICollection<Package> notInstalled, Exception error)
+        {
+            return notInstalled.Any()
+                ? "Some packages could not be installed because of the below error.\n"
+                  + error.Message
+                  + "\n\nPackages not installed :\n"
+                  + string.Join("\n", notInstalled.Select(package => $"{package.ID} {package.Version}"))
+                  + "\n\nAfter solving the error, select \"NuGet Importer/Repair packages\" from the menu."
+                : "The operation failed, and some changes could not be undone because of the below error.\n" + error.Message;
         }
 
         /// <summary>

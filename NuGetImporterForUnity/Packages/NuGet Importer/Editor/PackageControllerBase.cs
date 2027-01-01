@@ -140,8 +140,8 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         /// <summary>
-        /// <para>Extract the package to the specified directory.</para>
-        /// <para>パッケージを指定のディレクトリに展開する。</para>
+        /// <para>Extract the package to the specified directory. If extracting it fails, the directory does not remain.</para>
+        /// <para>パッケージを指定のディレクトリに展開する。展開に失敗したときは、ディレクトリを残さない。</para>
         /// </summary>
         /// <param name="package">
         /// <para>Packages to be extracted.</para>
@@ -181,6 +181,20 @@ namespace kumaS.NuGetImporter.Editor
 
             Directory.CreateDirectory(nugetPackagePath);
             DeleteDirectory(extractPath);
+            try
+            {
+                ExtractFiles(package, downloadPath, extractPath, nugetPackagePath);
+            }
+            catch (Exception)
+            {
+                // A package is regarded as installed if its directory exists, so do not leave an incomplete one.
+                DeleteDirectory(extractPath);
+                throw;
+            }
+        }
+
+        private void ExtractFiles(Package package, string downloadPath, string extractPath, string nugetPackagePath)
+        {
             ZipFile.ExtractToDirectory(downloadPath, extractPath);
             foreach (var del in deleteDirectories)
             {
