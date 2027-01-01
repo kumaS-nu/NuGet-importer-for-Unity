@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using kumaS.NuGetImporter.Editor.DataClasses;
+using kumaS.NuGetImporter.Editor.PackageOperation;
 
 using NUnit.Framework;
 
@@ -122,16 +123,31 @@ namespace kumaS.NuGetImporter.Editor.Tests
         [UnityTest]
         public IEnumerator PackageAndVersionAreShownWhenTheVersionDoesNotExist()
         {
-            var entry = new Catalogentry { id = "Test.Package", version = "1.0.0" };
-            NuGet.CatalogCache.Add(
-                "Test.Package",
-                new Catalog { items = new[] { new Item { items = new[] { new Item1 { catalogEntry = entry } } } } }
-            );
+            AddCatalog(new Catalogentry { id = "Test.Package", version = "1.0.0" });
 
             Task<string> installPath = new UPMPathSolver().InstallPath("Test.Package", "2.0.0");
             yield return installPath.AsEnumerator(false);
 
             Assert.That(installPath.Exception?.InnerException?.Message, Is.EqualTo("Test.Package does not have version 2.0.0."));
+        }
+
+        [UnityTest]
+        public IEnumerator OnlyPackagesRequiringLicenseAcceptanceAreFound()
+        {
+            var licensed = new Catalogentry { id = "Test.Licensed", version = "1.0.0", requireLicenseAcceptance = true };
+            AddCatalog(licensed);
+            AddCatalog(new Catalogentry { id = "Test.Free", version = "1.0.0" });
+
+            Task<Catalogentry[]> entries = OperatePackage.FindEntriesRequiringLicenseAcceptance(
+                new[]
+                {
+                    new Package { ID = "Test.Licensed", Version = "1.0.0" },
+                    new Package { ID = "Test.Free", Version = "1.0.0" }
+                }
+            );
+            yield return entries.AsEnumerator();
+
+            Assert.That(entries.Result, Is.EqualTo(new[] { licensed }));
         }
 
         [Test]
@@ -184,6 +200,14 @@ namespace kumaS.NuGetImporter.Editor.Tests
             PackageManager.WaitOnMainThread(Continue());
 
             Assert.That(isEnded, Is.True);
+        }
+
+        private static void AddCatalog(Catalogentry entry)
+        {
+            NuGet.CatalogCache.Add(
+                entry.id,
+                new Catalog { items = new[] { new Item { items = new[] { new Item1 { catalogEntry = entry } } } } }
+            );
         }
 
         private static void FailAllRequests()
