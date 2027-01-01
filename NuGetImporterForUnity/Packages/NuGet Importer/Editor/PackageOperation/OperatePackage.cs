@@ -430,7 +430,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
             ICollection<Package> warningPackages = new List<Package>();
 
-            if (SelectedBuildTarget.ApiCompatibilityLevel == ApiCompatibilityLevel.NET_Standard)
+            if (ActiveBuildTarget.ApiCompatibilityLevel == ApiCompatibilityLevel.NET_Standard)
             {
                 warningPackages = installPackages
                                   .Where(package => !FrameworkName.STANDARD2_1.Contains(package.TargetFramework))
@@ -440,7 +440,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             if (warningPackages.Any())
             {
                 var warning = "Now the api compatibility level for this project is "
-                              + SelectedBuildTarget.ApiCompatibilityLevel.ToString()
+                              + ActiveBuildTarget.ApiCompatibilityLevel.ToString()
                               + ". But below packages are builded for .NETFramework.";
                 var packageNames = string.Join("\n", warningPackages.Select(package => package.ID + " " + package.Version));
                 if (UnityEngine.Application.isBatchMode)
