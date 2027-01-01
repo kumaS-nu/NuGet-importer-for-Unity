@@ -119,6 +119,21 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(brokenPackages.Result, Is.EqualTo(new[] { notPlaced }));
         }
 
+        [UnityTest]
+        public IEnumerator PackageAndVersionAreShownWhenTheVersionDoesNotExist()
+        {
+            var entry = new Catalogentry { id = "Test.Package", version = "1.0.0" };
+            NuGet.CatalogCache.Add(
+                "Test.Package",
+                new Catalog { items = new[] { new Item { items = new[] { new Item1 { catalogEntry = entry } } } } }
+            );
+
+            Task<string> installPath = new UPMPathSolver().InstallPath("Test.Package", "2.0.0");
+            yield return installPath.AsEnumerator(false);
+
+            Assert.That(installPath.Exception?.InnerException?.Message, Is.EqualTo("Test.Package does not have version 2.0.0."));
+        }
+
         [Test]
         public void RestOfTheTaskRunsOnTheMainThreadWhileWaiting()
         {

@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -24,7 +25,8 @@ namespace kumaS.NuGetImporter.Editor
         internal override async Task<string> InstallPath(string packageName, string version)
         {
             Catalog catalog = await NuGet.GetCatalog(packageName);
-            Catalogentry selectedCatalog = catalog.GetAllCatalogEntry().First(entry => entry.version == version);
+            Catalogentry selectedCatalog = catalog.FindEntry(version)
+                                           ?? throw new ArgumentException($"{packageName} does not have version {version}.");
             return Path.Combine(PackagesPath, selectedCatalog.id);
         }
 
