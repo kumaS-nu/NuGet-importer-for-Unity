@@ -27,6 +27,18 @@ namespace kumaS.NuGetImporter.Editor.Setup
         // The same condition as EditorProcess.IsMain, which cannot be used because this assembly does not refer to the one that has it.
         private static bool IsMainProcess => ProcessService.level == ProcessLevel.Main && !AssetDatabase.IsAssetImportWorkerProcess();
 
+        // The same target as SelectedBuildTarget.Current, which cannot be used for the same reason.
+        private static NamedBuildTarget ActiveBuildTarget
+        {
+            get
+            {
+                BuildTargetGroup group = BuildPipeline.GetBuildTargetGroup(EditorUserBuildSettings.activeBuildTarget);
+                return group == BuildTargetGroup.Standalone && EditorUserBuildSettings.standaloneBuildSubtarget == StandaloneBuildSubtarget.Server
+                    ? NamedBuildTarget.Server
+                    : NamedBuildTarget.FromBuildTargetGroup(group);
+            }
+        }
+
         private static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
         {
             SetCorrectDefine();
@@ -41,7 +53,7 @@ namespace kumaS.NuGetImporter.Editor.Setup
             }
 
             var haveChange = false;
-            NamedBuildTarget buildTarget = NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup);
+            NamedBuildTarget buildTarget = ActiveBuildTarget;
             var symbols = PlayerSettings.GetScriptingDefineSymbols(buildTarget).Split(';').ToList();
 
             ApiCompatibilityLevel apiLevel = PlayerSettings.GetApiCompatibilityLevel(buildTarget);
@@ -102,10 +114,19 @@ namespace kumaS.NuGetImporter.Editor.Setup
         internal static void SetUnReady()
         {
             _isQuitting = true;
-            NamedBuildTarget buildTarget = NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup);
-            var symbols = PlayerSettings.GetScriptingDefineSymbols(buildTarget).Split(';').ToList();
-            symbols.Remove("ZIP_AVAILABLE");
-            PlayerSettings.SetScriptingDefineSymbols(buildTarget, string.Join(";", symbols));
+            NamedBuildTarget activeTarget = ActiveBuildTarget;
+            // Unity can switch between the player and the dedicated server after the symbol is set, for example in BuildPipeline.BuildPlayer, so remove it from both.
+            NamedBuildTarget[] buildTargets = activeTarget.ToBuildTargetGroup() == BuildTargetGroup.Standalone
+                ? new[] { NamedBuildTarget.Standalone, NamedBuildTarget.Server }
+                : new[] { activeTarget };
+            foreach (NamedBuildTarget buildTarget in buildTargets)
+            {
+                PlayerSettings.GetScriptingDefineSymbols(buildTarget, out var symbols);
+                if (symbols.Contains("ZIP_AVAILABLE"))
+                {
+                    PlayerSettings.SetScriptingDefineSymbols(buildTarget, symbols.Where(symbol => symbol != "ZIP_AVAILABLE").ToArray());
+                }
+            }
         }
     }
 }
