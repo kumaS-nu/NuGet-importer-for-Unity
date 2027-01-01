@@ -20,6 +20,10 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
     internal abstract class OperatePackage
     {
         private bool _isOperated;
+
+        // Names of the loaded assemblies that do not come from the packages under control, such as the ones included in Unity.
+        private string[] _existingAsmNames;
+
         protected bool IsConfirmToUser = true;
         protected readonly List<Package> InstallingPackages = new List<Package>();
 
@@ -55,6 +59,12 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
             PackageManagedPluginList[] pluginLists = PackageManager.PackageAsmNames.managedList.ToArray();
+
+            // Get them before the operation. Uninstalling a package also removes its names, and then its assemblies could not be distinguished.
+            _existingAsmNames = AppDomain.CurrentDomain.GetAssemblies()
+                                         .Select(asm => asm.GetName().Name)
+                                         .Except(pluginLists.SelectMany(pluginList => pluginList.fileNames))
+                                         .ToArray();
             try
             {
                 EditorUtility.DisplayProgressBar("NuGet importer", "Solving dependency", 0);
@@ -262,12 +272,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 }
             }
 
-            IEnumerable<string> loadedAsmNames =
-                AppDomain.CurrentDomain.GetAssemblies().Select(asm => asm.GetName().Name);
-            loadedAsmNames = loadedAsmNames
-                             .Except(PackageManager.PackageAsmNames.managedList.SelectMany(pkg => pkg.fileNames))
-                             .ToArray();
-
             if (changePackages.Any())
             {
                 await PackageManager.UninstallSelectedPackages(changePackages, operateLock, controller);
@@ -278,7 +282,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             {
                 Task<ICollection<Package>> tasks = PackageManager.InstallSelectPackages(
                     installPackages,
-                    loadedAsmNames,
+                    _existingAsmNames,
                     operateLock,
                     controller
                 );
@@ -480,12 +484,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             );
             (bool, Package pkg)[] installedToPackage = await Task.WhenAll(isInstalled);
             IEnumerable<Package> notInstalled = installedToPackage.Where(b => !b.Item1).Select(b => b.pkg);
-            IEnumerable<string> loadedAsmNames =
-                AppDomain.CurrentDomain.GetAssemblies().Select(asm => asm.GetName().Name);
-            loadedAsmNames = loadedAsmNames
-                             .Except(PackageManager.PackageAsmNames.managedList.SelectMany(pkg => pkg.fileNames))
-                             .ToArray();
-            await PackageManager.InstallSelectPackages(notInstalled, loadedAsmNames, operatorLock, controller);
+            await PackageManager.InstallSelectPackages(notInstalled, _existingAsmNames, operatorLock, controller);
         }
 
         /// <summary>
