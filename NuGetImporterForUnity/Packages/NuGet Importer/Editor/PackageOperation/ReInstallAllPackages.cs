@@ -95,7 +95,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 requiredPackages,
                 Array.Empty<Package>(),
                 controlledPackages.Installed,
-                requiredPackages,
                 requiredPackages.Where(req => controlledPackages.Root.Any(r => r.ID == req.ID)),
                 operateLock
             );

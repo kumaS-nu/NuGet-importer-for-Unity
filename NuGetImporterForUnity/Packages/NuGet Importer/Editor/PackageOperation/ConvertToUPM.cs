@@ -81,7 +81,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 controlledPackages.Installed,
                 Array.Empty<Package>(),
                 controlledPackages.Installed,
-                controlledPackages.Installed,
                 controlledPackages.Root,
                 operateLock,
                 controller

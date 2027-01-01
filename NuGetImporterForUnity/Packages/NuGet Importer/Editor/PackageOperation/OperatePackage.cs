@@ -20,6 +20,10 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
     internal abstract class OperatePackage
     {
         private bool _isOperated;
+
+        // Names of the loaded assemblies that do not come from the packages under control, such as the ones included in Unity.
+        private string[] _existingAsmNames;
+
         protected bool IsConfirmToUser = true;
         protected readonly List<Package> InstallingPackages = new List<Package>();
 
@@ -54,6 +58,13 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             }
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
+            PackageManagedPluginList[] pluginLists = PackageManager.PackageAsmNames.managedList.ToArray();
+
+            // Get them before the operation. Uninstalling a package also removes its names, and then its assemblies could not be distinguished.
+            _existingAsmNames = AppDomain.CurrentDomain.GetAssemblies()
+                                         .Select(asm => asm.GetName().Name)
+                                         .Except(pluginLists.SelectMany(pluginList => pluginList.fileNames))
+                                         .ToArray();
             try
             {
                 EditorUtility.DisplayProgressBar("NuGet importer", "Solving dependency", 0);
@@ -74,14 +85,45 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                     "Error occured!\nRolls back to before the operation.\nError :\n" + e.Message + "\n" + e.StackTrace,
                     "OK"
                 );
-                await Rollback(controlledPackages, operatorLock);
-                return new OperationResult(ret, "Rollback to before operation is complete.");
+                try
+                {
+                    await Rollback(controlledPackages, operatorLock);
+                    return new OperationResult(ret, "Rollback to before operation is complete.");
+                }
+                catch (Exception rollbackError)
+                {
+                    // The packages that could not be installed again must remain in the lists. Otherwise, they could not be repaired later.
+                    PackageManager.Installed.Package.Clear();
+                    PackageManager.Installed.Package.AddRange(controlledPackages.Installed);
+                    PackageManager.PackageAsmNames.managedList.Clear();
+                    PackageManager.PackageAsmNames.managedList.AddRange(pluginLists);
+
+                    PackagePathSolverBase pathSolver = PackageManager.GetPackagePathSolver();
+                    var message = DescribeFailedRollback(
+                        controlledPackages.Installed.Where(package => !pathSolver.IsPlaced(package)).ToArray(),
+                        rollbackError
+                    );
+                    UnityEngine.Debug.LogException(rollbackError);
+                    UnityEngine.Debug.LogError("NuGet importer: " + message);
+                    return new OperationResult(ret, message);
+                }
             }
             finally
             {
                 operatorLock.result = ret;
                 _isOperated = true;
             }
+        }
+
+        private static string DescribeFailedRollback(ICollection<Package> notInstalled, Exception error)
+        {
+            return notInstalled.Any()
+                ? "Some packages could not be installed because of the below error.\n"
+                  + error.Message
+                  + "\n\nPackages not installed :\n"
+                  + string.Join("\n", notInstalled.Select(package => $"{package.ID} {package.Version}"))
+                  + "\n\nAfter solving the error, select \"NuGet Importer/Repair packages\" from the menu."
+                : "The operation failed, and some changes could not be undone because of the below error.\n" + error.Message;
         }
 
         /// <summary>
@@ -178,14 +220,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             Package[] changePackages = deletePackages
                                        .Where(package => installPackages.Any(install => install.ID == package.ID))
                                        .ToArray();
-            Package[] installedPackages = controlledPackages.Installed
-                                                            .Where(
-                                                                package => deletePackages.All(
-                                                                    uninstall => uninstall.ID != package.ID
-                                                                )
-                                                            )
-                                                            .Concat(installPackages)
-                                                            .ToArray();
 
             var nativePackages = new List<Package>();
             var managedPackages = new List<Package>();
@@ -220,7 +254,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                         installPackages,
                         managedPackages,
                         nativePackages,
-                        installedPackages,
                         rootPackages,
                         operateLock,
                         controller
@@ -239,12 +272,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 }
             }
 
-            IEnumerable<string> loadedAsmNames =
-                AppDomain.CurrentDomain.GetAssemblies().Select(asm => asm.GetName().Name);
-            loadedAsmNames = loadedAsmNames
-                             .Except(PackageManager.PackageAsmNames.managedList.SelectMany(pkg => pkg.fileNames))
-                             .ToArray();
-
             if (changePackages.Any())
             {
                 await PackageManager.UninstallSelectedPackages(changePackages, operateLock, controller);
@@ -255,7 +282,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             {
                 Task<ICollection<Package>> tasks = PackageManager.InstallSelectPackages(
                     installPackages,
-                    loadedAsmNames,
+                    _existingAsmNames,
                     operateLock,
                     controller
                 );
@@ -457,12 +484,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             );
             (bool, Package pkg)[] installedToPackage = await Task.WhenAll(isInstalled);
             IEnumerable<Package> notInstalled = installedToPackage.Where(b => !b.Item1).Select(b => b.pkg);
-            IEnumerable<string> loadedAsmNames =
-                AppDomain.CurrentDomain.GetAssemblies().Select(asm => asm.GetName().Name);
-            loadedAsmNames = loadedAsmNames
-                             .Except(PackageManager.PackageAsmNames.managedList.SelectMany(pkg => pkg.fileNames))
-                             .ToArray();
-            await PackageManager.InstallSelectPackages(notInstalled, loadedAsmNames, operatorLock, controller);
+            await PackageManager.InstallSelectPackages(notInstalled, _existingAsmNames, operatorLock, controller);
         }
 
         /// <summary>

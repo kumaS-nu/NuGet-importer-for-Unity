@@ -23,6 +23,8 @@ namespace kumaS.NuGetImporter.Editor
     /// </summary>
     public static partial class PackageManager
     {
+        private const string IsRepairAttemptedKey = "kumaS.NuGetImporter.IsRepairAttempted";
+
         private static bool working = false;
         private static readonly XmlSerializer serializer = InstalledPackages.Serializer;
 
@@ -196,39 +198,63 @@ namespace kumaS.NuGetImporter.Editor
 
             await RebootProcessAsync();
 
-            if (installed.Package != null)
+            // The code that depends on the packages can be compiled if they are placed, whether or not their catalogs can be obtained.
+            PackagePathSolverBase pathSolver = GetPackagePathSolver();
+            Package[] notPlaced = installed.Package.Where(package => !pathSolver.IsPlaced(package)).ToArray();
+            if (notPlaced.Any())
             {
-                await LoadInstalledCatalogs();
+                PackageReadyState.SetUnReady();
+                UnityEngine.Debug.LogWarning(
+                    "NuGet importer: The packages are not ready to use, because the below packages are not installed. To install them, select \"NuGet Importer/Repair packages\" from the menu.\n"
+                    + string.Join("\n", notPlaced.Select(package => $"{package.ID} {package.Version}"))
+                );
+            }
+            else
+            {
+                PackageReadyState.SetReady();
             }
 
-            PackageReadyState.SetReady();
+            await LoadInstalledCatalogs();
             NuGetImporterWindow.Initialize();
         }
 
         /// <summary>
-        /// <para>Get the catalogs of the installed packages, and register them by package ID.</para>
-        /// <para>インストールされているパッケージのカタログを取得し、パッケージIDをキーにして登録する。</para>
+        /// <para>Get the catalogs of the installed packages, and register them by package ID. The packages whose catalogs cannot be obtained are logged and skipped.</para>
+        /// <para>インストールされているパッケージのカタログを取得し、パッケージIDをキーにして登録する。カタログを取得できないパッケージは、ログに出して飛ばす。</para>
         /// </summary>
         /// <returns>
         /// <para>Task</para>
         /// </returns>
         internal static async Task LoadInstalledCatalogs()
         {
-            (CaseInsensitiveString id, Catalog catalog)[] catalogs = await Task.WhenAll(
-                installed.Package.Select(async package => (package.ID, await NuGet.GetCatalog(package.ID.ToString())))
-            );
+            var requests = installed.Package.Select(package => package.ID)
+                                    .Distinct()
+                                    .ToDictionary(id => id, id => NuGet.GetCatalog(id.ToString()));
+            try
+            {
+                await Task.WhenAll(requests.Values);
+            }
+            catch (Exception e)
+            {
+                IEnumerable<CaseInsensitiveString> failedIds = requests.Where(request => !request.Value.IsCompletedSuccessfully)
+                                                                       .Select(request => request.Key);
+                UnityEngine.Debug.LogWarning(
+                    $"NuGet importer: Failed to get the information of {string.Join(", ", failedIds)}. Only the ID and the version are shown in the list of installed packages.\n{e}"
+                );
+            }
+
             lock (installedCatalog)
             {
-                foreach ((var id, Catalog catalog) in catalogs)
+                foreach ((CaseInsensitiveString id, Task<Catalog> request) in requests.Where(request => request.Value.IsCompletedSuccessfully))
                 {
-                    installedCatalog[id] = catalog;
+                    installedCatalog[id] = request.Result;
                 }
             }
         }
 
         private static async Task RebootProcessAsync()
         {
-            if (!File.Exists(DataPath.Replace("Assets", "WillInstall.xml")))
+            if (!RestartInfo.Exists(RootPath))
             {
                 NuGetImporterSettings.EnsureSetProjectSettingsPath();
 
@@ -236,8 +262,12 @@ namespace kumaS.NuGetImporter.Editor
                 {
                     try
                     {
-                        if (await IsNeedToFix())
+                        // Unity reloads the scripts even after the repair fails, so without this the repair would be repeated endlessly.
+                        if (!SessionState.GetBool(IsRepairAttemptedKey, false) && await IsNeedToFix())
                         {
+                            // The repair gets the catalogs one by one, so get them together first. Otherwise, tests run from the command line can start before the packages are restored.
+                            await LoadInstalledCatalogs();
+                            SessionState.SetBool(IsRepairAttemptedKey, true);
                             await FixPackagesAsync(false);
                         }
                     }
@@ -250,6 +280,7 @@ namespace kumaS.NuGetImporter.Editor
                     {
                         if (await IsNeedToFix())
                         {
+                            await LoadInstalledCatalogs();
                             if (EditorUtility.DisplayDialog(
                                     "NuGet importer",
                                     "Some packages are not installed, or have duplicate entries in packages.config. Do you want to repair them?",
@@ -270,10 +301,11 @@ namespace kumaS.NuGetImporter.Editor
                 return;
             }
 
-            (InstalledPackages willInstall, InstalledPackages willRoot, InstalledPackages rollbackPackages) =
-                GetRestartInfo();
+            // The window can read the lists before the operation starts.
+            Load();
+            RestartInfo restartInfo = RestartInfo.Read(RootPath);
             await Task.Delay(1000);
-            var operation = new RebootProcess(willInstall, willRoot, rollbackPackages);
+            var operation = new RebootProcess(restartInfo);
             OperationResult result = await operation.Execute();
 
             if (NuGetImporterSettings.Instance.InstallMethod == InstallMethod.AsUPM)
@@ -284,12 +316,12 @@ namespace kumaS.NuGetImporter.Editor
             if (result.State == OperationState.Success)
             {
                 rootPackage.Package.Clear();
-                rootPackage.Package.AddRange(willRoot.Package);
+                rootPackage.Package.AddRange(restartInfo.Root);
             }
 
             if (result.State != OperationState.Progress)
             {
-                DeleteRebootFile();
+                RestartInfo.Delete(RootPath);
             }
 
             Save();
@@ -300,66 +332,6 @@ namespace kumaS.NuGetImporter.Editor
         private static bool IsCIorCD()
         {
             return Application.isBatchMode;
-        }
-
-        private static (InstalledPackages willInstall, InstalledPackages willRoot, InstalledPackages rollbackPackages) GetRestartInfo()
-        {
-            using var installFile = new StreamReader(DataPath.Replace("Assets", "WillInstall.xml"));
-            var willInstall = (InstalledPackages)serializer.Deserialize(installFile);
-
-            if (willInstall == null || willInstall.Package == null || !willInstall.Package.Any())
-            {
-                installFile.Close();
-                File.Delete(DataPath.Replace("Assets", "WillInstall.xml"));
-                File.Delete(DataPath.Replace("Assets", "WillPackage.xml"));
-                File.Delete(DataPath.Replace("Assets", "WillRoot.xml"));
-                if (File.Exists(DataPath.Replace("Assets", "RollBackPackage.xml")))
-                {
-                    File.Delete(DataPath.Replace("Assets", "RollBackPackage.xml"));
-                    File.Delete(DataPath.Replace("Assets", "RollBackRoot.xml"));
-                }
-
-                return (willInstall, willInstall, willInstall);
-            }
-
-            using var rootFile = new StreamReader(DataPath.Replace("Assets", "WillRoot.xml"));
-            var willRoot = (InstalledPackages)serializer.Deserialize(rootFile);
-
-            willRoot ??= new InstalledPackages();
-            willRoot.Package ??= new List<Package>();
-
-            InstalledPackages rollBackPackage = default;
-            if (File.Exists(DataPath.Replace("Assets", "RollBackPackage.xml")))
-            {
-                using var rollbackFile = new StreamReader(DataPath.Replace("Assets", "RollBackPackage.xml"));
-                rollBackPackage = (InstalledPackages)serializer.Deserialize(rollbackFile);
-
-                rollBackPackage ??= new InstalledPackages();
-                rollBackPackage.Package ??= new List<Package>();
-                installed = rollBackPackage;
-            }
-
-            if (File.Exists(DataPath.Replace("Assets", "RollBackRoot.xml")))
-            {
-                using var rollbackFile = new StreamReader(DataPath.Replace("Assets", "RollBackRoot.xml"));
-                var rollBackRoot = (InstalledPackages)serializer.Deserialize(rollbackFile);
-
-                rollBackRoot ??= new InstalledPackages();
-                rollBackRoot.Package ??= new List<Package>();
-
-                rootPackage = rollBackRoot;
-            }
-
-            return (willInstall, willRoot, rollBackPackage);
-        }
-
-        private static void DeleteRebootFile()
-        {
-            File.Delete(DataPath.Replace("Assets", "WillInstall.xml"));
-            File.Delete(DataPath.Replace("Assets", "WillPackage.xml"));
-            File.Delete(DataPath.Replace("Assets", "WillRoot.xml"));
-            File.Delete(DataPath.Replace("Assets", "RollBackPackage.xml"));
-            File.Delete(DataPath.Replace("Assets", "RollBackRoot.xml"));
         }
 
         private static void DeleteAsAssetDirectory()
@@ -746,11 +718,9 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Does the directory for the specified package exist?</para>
         /// <para>指定したパッケージのディレクトリは存在するか。</para>
         /// </summary>
-        public static async Task<bool> IsPackageCorrectlyInstalled(Package package)
+        public static Task<bool> IsPackageCorrectlyInstalled(Package package)
         {
-            PackagePathSolverBase pathSolver = GetPackagePathSolver();
-            var installPath = await pathSolver.InstallPath(package);
-            return Directory.Exists(installPath);
+            return Task.FromResult(GetPackagePathSolver().IsPlaced(package));
         }
 
         /// <summary>
@@ -834,10 +804,6 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Packages that contain native plugins to be removed.</para>
         /// <para>削除するネイティブプラグインを含むパッケージ。</para>
         /// </param>
-        /// <param name="allInstalled">
-        /// <para>All installed packages.</para>
-        /// <para>全てのインストールされたパッケージ。</para>
-        /// </param>
         /// <param name="root">
         /// <para>Root package.</para>
         /// <para>ルートのパッケージ。</para></param>
@@ -862,7 +828,6 @@ namespace kumaS.NuGetImporter.Editor
             IEnumerable<Package> installs,
             ICollection<Package> manageds,
             ICollection<Package> natives,
-            IEnumerable<Package> allInstalled,
             IEnumerable<Package> root,
             OperateLock operateLock,
             PackageControllerBase controller = default
@@ -875,31 +840,9 @@ namespace kumaS.NuGetImporter.Editor
 
             controller ??= GetPackageController();
 
-            using (var file = new StreamWriter(DataPath.Replace("Assets", "RollBackPackage.xml")))
-            {
-                serializer.Serialize(file, installed);
-            }
-
-            using (var file = new StreamWriter(DataPath.Replace("Assets", "RollBackRoot.xml")))
-            {
-                serializer.Serialize(file, rootPackage);
-            }
-
-            Process process = await controller.OperateWithNativeAsync(installs, manageds, natives, allInstalled, root);
-            installed.Package.RemoveAll(
-                package => manageds.Any(manage => manage.ID == package.ID)
-                           || natives.Any(native => native.ID == package.ID)
-            );
-            rootPackage.Package.RemoveAll(package => !installed.Package.Any(installed => installed.ID == package.ID));
-            packageAsmNames.managedList = packageAsmNames.managedList
-                                                         .Where(
-                                                             pkg => installed.Package.Any(
-                                                                 installed => installed.ID == pkg.packageName
-                                                             )
-                                                         )
-                                                         .ToList();
-            Save();
-            return process;
+            // The lists of packages are not changed here. If the operation fails after the restart, they are the state to return to.
+            new RestartInfo(installs, manageds.Concat(natives), root).Save(RootPath);
+            return await controller.UninstallWithRestartAsync(manageds, natives);
         }
 
         /// <summary>

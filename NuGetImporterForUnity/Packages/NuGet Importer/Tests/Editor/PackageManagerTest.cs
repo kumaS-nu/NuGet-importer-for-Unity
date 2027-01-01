@@ -1,11 +1,17 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 using kumaS.NuGetImporter.Editor.DataClasses;
 
 using NUnit.Framework;
 
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace kumaS.NuGetImporter.Editor.Tests
@@ -14,10 +20,15 @@ namespace kumaS.NuGetImporter.Editor.Tests
     {
         private InstalledPackages _originalInstalled;
         private KeyValuePair<CaseInsensitiveString, Catalog>[] _originalInstalledCatalog;
+        private HttpClient _originalClient;
+        private TimeSpan _originalRetryInterval;
 
         [SetUp]
         public void SetUp()
         {
+            _originalClient = NuGet._client;
+            _originalRetryInterval = NuGet._retryInterval;
+            NuGet._retryInterval = TimeSpan.Zero;
             _originalInstalled = PackageManager.installed;
             _originalInstalledCatalog = PackageManager.installedCatalog.ToArray();
             PackageManager.installedCatalog.Clear();
@@ -27,6 +38,8 @@ namespace kumaS.NuGetImporter.Editor.Tests
         [TearDown]
         public void TearDown()
         {
+            NuGet._client = _originalClient;
+            NuGet._retryInterval = _originalRetryInterval;
             PackageManager.installed = _originalInstalled;
             PackageManager.installedCatalog.Clear();
             foreach (KeyValuePair<CaseInsensitiveString, Catalog> catalog in _originalInstalledCatalog)
@@ -60,6 +73,56 @@ namespace kumaS.NuGetImporter.Editor.Tests
                 PackageManager.InstalledCatalog,
                 Is.EquivalentTo(new Dictionary<CaseInsensitiveString, Catalog> { { "Test.A", catalogA }, { "Test.B", catalogB } })
             );
+        }
+
+        [UnityTest]
+        public IEnumerator CatalogsAreRegisteredEvenIfAnotherCatalogCannotBeObtained()
+        {
+            FailAllRequests();
+            var catalog = new Catalog();
+            NuGet.CatalogCache.Add("Test.Obtained", catalog);
+            PackageManager.installed = new InstalledPackages
+            {
+                Package = new List<Package>
+                {
+                    new Package { ID = "Test.Failed", Version = "1.0.0" },
+                    new Package { ID = "Test.Obtained", Version = "1.0.0" }
+                }
+            };
+            LogAssert.Expect(LogType.Warning, new Regex(@"Failed to get the information of Test\.Failed\."));
+
+            yield return PackageManager.LoadInstalledCatalogs().AsEnumerator();
+
+            Assert.That(
+                PackageManager.InstalledCatalog,
+                Is.EquivalentTo(new Dictionary<CaseInsensitiveString, Catalog> { { "Test.Obtained", catalog } })
+            );
+        }
+
+        [UnityTest]
+        public IEnumerator PackagesWithoutDirectoryAreFoundEvenIfAllRequestsFail()
+        {
+            FailAllRequests();
+            // Use a directory that already exists, so that this test does not change Packages.
+            var directoryName = Path.GetFileName(Directory.GetDirectories("Packages").First());
+            var placed = new Package { ID = directoryName.ToUpperInvariant(), Version = "1.0.0" };
+            var notPlaced = new Package { ID = "Test.NotPlaced", Version = "1.0.0" };
+            var installedPackages = new InstalledPackages { Package = new List<Package> { placed, notPlaced } };
+            var noPackages = new InstalledPackages { Package = new List<Package>() };
+
+            Task<Package[]> brokenPackages = PackageManager.FindBrokenPackages(
+                new ReadOnlyControlledPackages(installedPackages, noPackages, noPackages)
+            );
+            yield return brokenPackages.AsEnumerator();
+
+            Assert.That(brokenPackages.Result, Is.EqualTo(new[] { notPlaced }));
+        }
+
+        private static void FailAllRequests()
+        {
+            var client = new HttpClient();
+            client.Dispose();
+            NuGet._client = client;
         }
     }
 }
