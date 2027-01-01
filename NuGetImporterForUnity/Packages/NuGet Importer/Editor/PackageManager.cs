@@ -301,7 +301,7 @@ namespace kumaS.NuGetImporter.Editor
             {
                 NuGetImporterSettings.EnsureSetProjectSettingsPath();
 
-                if (IsCIorCD())
+                if (Application.isBatchMode)
                 {
                     try
                     {
@@ -370,11 +370,6 @@ namespace kumaS.NuGetImporter.Editor
             Save();
 
             EditorUtility.DisplayDialog("NuGet importer", result.Message, "OK");
-        }
-
-        private static bool IsCIorCD()
-        {
-            return Application.isBatchMode;
         }
 
         private static void DeleteAsAssetDirectory()
