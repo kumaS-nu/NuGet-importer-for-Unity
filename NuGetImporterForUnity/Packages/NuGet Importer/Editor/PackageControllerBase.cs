@@ -8,7 +8,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
-using System.Xml.Serialization;
 
 using kumaS.NuGetImporter.Editor.DataClasses;
 
@@ -16,8 +15,6 @@ namespace kumaS.NuGetImporter.Editor
 {
     internal abstract class PackageControllerBase
     {
-        private readonly XmlSerializer serializer = InstalledPackages.Serializer;
-
         private readonly string[] deleteDirectories =
         {
             "_rels", "package", "build", "buildMultiTargeting", "buildTransitive"
@@ -68,13 +65,9 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         /// <summary>
-        /// <para>Operate with remove native plugins.</para>
-        /// <para>ネイティブプラグインの削除を含む操作を行う。</para>
+        /// <para>Uninstall packages, some of which contain native plugins. Those are deleted by the returned process, because Unity must be closed to delete them.</para>
+        /// <para>ネイティブプラグインを含むパッケージをアンインストールする。ネイティブプラグインの削除にはUnityの終了が必要なので、返されたプロセスが削除する。</para>
         /// </summary>
-        /// <param name="installs">
-        /// <para>Packages to install.</para>
-        /// <para>インストールするパッケージ。</para>
-        /// </param>
         /// <param name="manageds">
         /// <para>Packages of only managed plugins to be removed.</para>
         /// <para>削除するマネージドプラグインのみのパッケージ。</para>
@@ -83,44 +76,12 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Packages that contain native plugins to be removed.</para>
         /// <para>削除するネイティブプラグインを含むパッケージ。</para>
         /// </param>
-        /// <param name="allInstalled">
-        /// <para>All installed packages.</para>
-        /// <para>全てのインストールされたパッケージ。</para>
-        /// </param>
-        /// <param name="root">
-        /// <para>Root package.</para>
-        /// <para>ルートのパッケージ。</para>
-        /// </param>
         /// <returns>
-        /// <para>The process of removing native plugins.</para>
-        /// <para>ネイティブプラグインを削除するプロセス。</para>
+        /// <para>The process of removing native plugins and restarting Unity.</para>
+        /// <para>ネイティブプラグインを削除して、Unityを再起動するプロセス。</para>
         /// </returns>
-        internal async Task<Process> OperateWithNativeAsync(
-            IEnumerable<Package> installs,
-            IEnumerable<Package> manageds,
-            ICollection<Package> natives,
-            IEnumerable<Package> allInstalled,
-            IEnumerable<Package> root
-        )
+        internal async Task<Process> UninstallWithRestartAsync(IEnumerable<Package> manageds, ICollection<Package> natives)
         {
-            using (var file = new StreamWriter(PackageManager.DataPath.Replace("Assets", "WillInstall.xml"), false))
-            {
-                var write = new InstalledPackages { Package = installs.ToList() };
-                serializer.Serialize(file, write);
-            }
-
-            using (var file = new StreamWriter(PackageManager.DataPath.Replace("Assets", "WillPackage.xml"), false))
-            {
-                var write = new InstalledPackages { Package = allInstalled.ToList() };
-                serializer.Serialize(file, write);
-            }
-
-            using (var file = new StreamWriter(PackageManager.DataPath.Replace("Assets", "WillRoot.xml"), false))
-            {
-                var write = new InstalledPackages { Package = root.ToList() };
-                serializer.Serialize(file, write);
-            }
-
             await UninstallManagedPackagesAsync(manageds);
             foreach (Package native in natives)
             {

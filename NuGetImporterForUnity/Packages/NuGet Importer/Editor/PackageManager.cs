@@ -252,7 +252,7 @@ namespace kumaS.NuGetImporter.Editor
 
         private static async Task RebootProcessAsync()
         {
-            if (!File.Exists(DataPath.Replace("Assets", "WillInstall.xml")))
+            if (!RestartInfo.Exists(RootPath))
             {
                 NuGetImporterSettings.EnsureSetProjectSettingsPath();
 
@@ -297,10 +297,11 @@ namespace kumaS.NuGetImporter.Editor
                 return;
             }
 
-            (InstalledPackages willInstall, InstalledPackages willRoot, InstalledPackages rollbackPackages) =
-                GetRestartInfo();
+            // The window can read the lists before the operation starts.
+            Load();
+            RestartInfo restartInfo = RestartInfo.Read(RootPath);
             await Task.Delay(1000);
-            var operation = new RebootProcess(willInstall, willRoot, rollbackPackages);
+            var operation = new RebootProcess(restartInfo);
             OperationResult result = await operation.Execute();
 
             if (NuGetImporterSettings.Instance.InstallMethod == InstallMethod.AsUPM)
@@ -311,12 +312,12 @@ namespace kumaS.NuGetImporter.Editor
             if (result.State == OperationState.Success)
             {
                 rootPackage.Package.Clear();
-                rootPackage.Package.AddRange(willRoot.Package);
+                rootPackage.Package.AddRange(restartInfo.Root);
             }
 
             if (result.State != OperationState.Progress)
             {
-                DeleteRebootFile();
+                RestartInfo.Delete(RootPath);
             }
 
             Save();
@@ -327,66 +328,6 @@ namespace kumaS.NuGetImporter.Editor
         private static bool IsCIorCD()
         {
             return Application.isBatchMode;
-        }
-
-        private static (InstalledPackages willInstall, InstalledPackages willRoot, InstalledPackages rollbackPackages) GetRestartInfo()
-        {
-            using var installFile = new StreamReader(DataPath.Replace("Assets", "WillInstall.xml"));
-            var willInstall = (InstalledPackages)serializer.Deserialize(installFile);
-
-            if (willInstall == null || willInstall.Package == null || !willInstall.Package.Any())
-            {
-                installFile.Close();
-                File.Delete(DataPath.Replace("Assets", "WillInstall.xml"));
-                File.Delete(DataPath.Replace("Assets", "WillPackage.xml"));
-                File.Delete(DataPath.Replace("Assets", "WillRoot.xml"));
-                if (File.Exists(DataPath.Replace("Assets", "RollBackPackage.xml")))
-                {
-                    File.Delete(DataPath.Replace("Assets", "RollBackPackage.xml"));
-                    File.Delete(DataPath.Replace("Assets", "RollBackRoot.xml"));
-                }
-
-                return (willInstall, willInstall, willInstall);
-            }
-
-            using var rootFile = new StreamReader(DataPath.Replace("Assets", "WillRoot.xml"));
-            var willRoot = (InstalledPackages)serializer.Deserialize(rootFile);
-
-            willRoot ??= new InstalledPackages();
-            willRoot.Package ??= new List<Package>();
-
-            InstalledPackages rollBackPackage = default;
-            if (File.Exists(DataPath.Replace("Assets", "RollBackPackage.xml")))
-            {
-                using var rollbackFile = new StreamReader(DataPath.Replace("Assets", "RollBackPackage.xml"));
-                rollBackPackage = (InstalledPackages)serializer.Deserialize(rollbackFile);
-
-                rollBackPackage ??= new InstalledPackages();
-                rollBackPackage.Package ??= new List<Package>();
-                installed = rollBackPackage;
-            }
-
-            if (File.Exists(DataPath.Replace("Assets", "RollBackRoot.xml")))
-            {
-                using var rollbackFile = new StreamReader(DataPath.Replace("Assets", "RollBackRoot.xml"));
-                var rollBackRoot = (InstalledPackages)serializer.Deserialize(rollbackFile);
-
-                rollBackRoot ??= new InstalledPackages();
-                rollBackRoot.Package ??= new List<Package>();
-
-                rootPackage = rollBackRoot;
-            }
-
-            return (willInstall, willRoot, rollBackPackage);
-        }
-
-        private static void DeleteRebootFile()
-        {
-            File.Delete(DataPath.Replace("Assets", "WillInstall.xml"));
-            File.Delete(DataPath.Replace("Assets", "WillPackage.xml"));
-            File.Delete(DataPath.Replace("Assets", "WillRoot.xml"));
-            File.Delete(DataPath.Replace("Assets", "RollBackPackage.xml"));
-            File.Delete(DataPath.Replace("Assets", "RollBackRoot.xml"));
         }
 
         private static void DeleteAsAssetDirectory()
@@ -859,10 +800,6 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Packages that contain native plugins to be removed.</para>
         /// <para>削除するネイティブプラグインを含むパッケージ。</para>
         /// </param>
-        /// <param name="allInstalled">
-        /// <para>All installed packages.</para>
-        /// <para>全てのインストールされたパッケージ。</para>
-        /// </param>
         /// <param name="root">
         /// <para>Root package.</para>
         /// <para>ルートのパッケージ。</para></param>
@@ -887,7 +824,6 @@ namespace kumaS.NuGetImporter.Editor
             IEnumerable<Package> installs,
             ICollection<Package> manageds,
             ICollection<Package> natives,
-            IEnumerable<Package> allInstalled,
             IEnumerable<Package> root,
             OperateLock operateLock,
             PackageControllerBase controller = default
@@ -900,31 +836,9 @@ namespace kumaS.NuGetImporter.Editor
 
             controller ??= GetPackageController();
 
-            using (var file = new StreamWriter(DataPath.Replace("Assets", "RollBackPackage.xml")))
-            {
-                serializer.Serialize(file, installed);
-            }
-
-            using (var file = new StreamWriter(DataPath.Replace("Assets", "RollBackRoot.xml")))
-            {
-                serializer.Serialize(file, rootPackage);
-            }
-
-            Process process = await controller.OperateWithNativeAsync(installs, manageds, natives, allInstalled, root);
-            installed.Package.RemoveAll(
-                package => manageds.Any(manage => manage.ID == package.ID)
-                           || natives.Any(native => native.ID == package.ID)
-            );
-            rootPackage.Package.RemoveAll(package => !installed.Package.Any(installed => installed.ID == package.ID));
-            packageAsmNames.managedList = packageAsmNames.managedList
-                                                         .Where(
-                                                             pkg => installed.Package.Any(
-                                                                 installed => installed.ID == pkg.packageName
-                                                             )
-                                                         )
-                                                         .ToList();
-            Save();
-            return process;
+            // The lists of packages are not changed here. If the operation fails after the restart, they are the state to return to.
+            new RestartInfo(installs, manageds.Concat(natives), root).Save(RootPath);
+            return await controller.UninstallWithRestartAsync(manageds, natives);
         }
 
         /// <summary>

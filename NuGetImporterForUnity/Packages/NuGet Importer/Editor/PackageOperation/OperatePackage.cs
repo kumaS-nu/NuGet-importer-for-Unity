@@ -178,14 +178,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
             Package[] changePackages = deletePackages
                                        .Where(package => installPackages.Any(install => install.ID == package.ID))
                                        .ToArray();
-            Package[] installedPackages = controlledPackages.Installed
-                                                            .Where(
-                                                                package => deletePackages.All(
-                                                                    uninstall => uninstall.ID != package.ID
-                                                                )
-                                                            )
-                                                            .Concat(installPackages)
-                                                            .ToArray();
 
             var nativePackages = new List<Package>();
             var managedPackages = new List<Package>();
@@ -220,7 +212,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                         installPackages,
                         managedPackages,
                         nativePackages,
-                        installedPackages,
                         rootPackages,
                         operateLock,
                         controller
