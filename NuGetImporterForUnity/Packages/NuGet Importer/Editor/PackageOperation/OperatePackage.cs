@@ -171,6 +171,33 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
         }
 
         /// <summary>
+        /// <para>Find the packages whose licenses the user has to accept before they are installed.</para>
+        /// <para>インストールする前に、利用者がライセンスに同意する必要のあるパッケージを探す。</para>
+        /// </summary>
+        /// <param name="installPackages">
+        /// <para>Installing packages.</para>
+        /// <para>インストールするパッケージ。</para>
+        /// </param>
+        /// <returns>
+        /// <para>catalogEntries of the packages. Empty if there is no such package.</para>
+        /// <para>パッケージのcatalogEntry。該当するパッケージが無いときは空。</para>
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// <para>Thrown when a package does not have the given version.</para>
+        /// <para>与えられたバージョンがパッケージに無いときthrowされる。</para>
+        /// </exception>
+        internal static async Task<Catalogentry[]> FindEntriesRequiringLicenseAcceptance(IEnumerable<Package> installPackages)
+        {
+            Catalogentry[] entries = await Task.WhenAll(
+                installPackages.Select(
+                    async package => (await NuGet.GetCatalog(package.ID.ToString())).FindEntry(package.Version)
+                                     ?? throw new ArgumentException($"{package.ID} does not have version {package.Version}.")
+                )
+            );
+            return entries.Where(entry => entry.requireLicenseAcceptance).ToArray();
+        }
+
+        /// <summary>
         /// <para>Notify users and manipulate packages by given arguments.</para>
         /// <para>与えられた引数を元にユーザーへ通知・パッケージを操作を行う。</para>
         /// </summary>
@@ -235,9 +262,31 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 }
             }
 
+            // What started Unity in batch mode waits only for this process, so it could not receive the result after a restart.
+            if (nativePackages.Any() && UnityEngine.Application.isBatchMode)
+            {
+                return new OperationResult(
+                    OperationState.Cancel,
+                    "The editor has to be restarted to change the below packages, because they have native plugins. This is not possible in batch mode. Open the project in the editor, and repair or change them there.\n\n"
+                    + string.Join("\n", nativePackages.Select(package => $"{package.ID} {package.Version}"))
+                );
+            }
+
             if (IsConfirmToUser)
             {
-                if (!await ConfirmToUser(installPackages, uninstallPackages, nativePackages))
+                Catalogentry[] licensedEntries = await FindEntriesRequiringLicenseAcceptance(installPackages);
+
+                // Only the user can accept a license, so it is not accepted instead of the user.
+                if (licensedEntries.Any() && UnityEngine.Application.isBatchMode)
+                {
+                    return new OperationResult(
+                        OperationState.Cancel,
+                        "Operation is canceled because the licenses of the below packages have to be accepted, which is not possible in batch mode. Open the project in the editor, and install them there.\n\n"
+                        + string.Join("\n", licensedEntries.Select(entry => $"{entry.id} {entry.version} ({entry.licenseUrl})"))
+                    );
+                }
+
+                if (!ConfirmToUser(installPackages, uninstallPackages, nativePackages, licensedEntries))
                 {
                     ret = OperationState.Cancel;
                     return new OperationResult(ret, "Operation is canceled.");
@@ -333,14 +382,19 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
         /// <para>Packages that include native plug-ins in the package to be deleted.</para>
         /// <para>削除するパッケージの中でネイティブプラグインを含むパッケージ。</para>
         /// </param>
+        /// <param name="licensedEntries">
+        /// <para>catalogEntries of the packages whose licenses the user has to accept.</para>
+        /// <para>ユーザーがライセンスに同意する必要のあるパッケージのcatalogEntry。</para>
+        /// </param>
         /// <returns>
         /// <para>Return true when the user agrees.</para>
         /// <para>ユーザーが了解したか。</para>
         /// </returns>
-        private static async Task<bool> ConfirmToUser(
+        private static bool ConfirmToUser(
             ICollection<Package> installPackages,
             ICollection<Package> uninstallPackages,
-            IEnumerable<Package> nativePackages
+            IEnumerable<Package> nativePackages,
+            IEnumerable<Catalogentry> licensedEntries
         )
         {
             var builder = new StringBuilder();
@@ -364,7 +418,12 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 );
             }
 
-            if (!EditorUtility.DisplayDialog("NuGet importer", builder.ToString(), "OK", "Cancel"))
+            // Nobody can answer the dialogs in batch mode, so log them and go on.
+            if (UnityEngine.Application.isBatchMode)
+            {
+                UnityEngine.Debug.Log("NuGet importer: " + builder);
+            }
+            else if (!EditorUtility.DisplayDialog("NuGet importer", builder.ToString(), "OK", "Cancel"))
             {
                 return false;
             }
@@ -380,16 +439,20 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
 
             if (warningPackages.Any())
             {
-                if (!EditorUtility.DisplayDialog(
-                        "Warning from NuGet importer",
-                        "Now the api compatibility level for this project is "
-                        + SelectedBuildTarget.ApiCompatibilityLevel.ToString()
-                        + ". But below packages are builded for .NETFramework. Do you install them?"
-                        + "\n\n"
-                        + string.Join("\n", warningPackages.Select(package => package.ID + " " + package.Version)),
-                        "Install",
-                        "Cancel"
-                    ))
+                var warning = "Now the api compatibility level for this project is "
+                              + SelectedBuildTarget.ApiCompatibilityLevel.ToString()
+                              + ". But below packages are builded for .NETFramework.";
+                var packageNames = string.Join("\n", warningPackages.Select(package => package.ID + " " + package.Version));
+                if (UnityEngine.Application.isBatchMode)
+                {
+                    UnityEngine.Debug.LogWarning($"NuGet importer: {warning}\n\n{packageNames}");
+                }
+                else if (!EditorUtility.DisplayDialog(
+                             "Warning from NuGet importer",
+                             $"{warning} Do you install them?\n\n{packageNames}",
+                             "Install",
+                             "Cancel"
+                         ))
                 {
                     return false;
                 }
@@ -406,48 +469,42 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                        );
             }
 
-            foreach (Package installPackage in installPackages)
+            foreach (Catalogentry catalogEntry in licensedEntries)
             {
-                Catalog catalog = await NuGet.GetCatalog(installPackage.ID.ToString());
-                Catalogentry catalogEntry =
-                    catalog.GetAllCatalogEntry().First(entry => entry.version == installPackage.Version);
-                if (catalogEntry.requireLicenseAcceptance)
+                var option = EditorUtility.DisplayDialogComplex(
+                    "NuGet importer",
+                    catalogEntry.id
+                    + " "
+                    + catalogEntry.version
+                    + " need agree license.\nUrl : "
+                    + catalogEntry.licenseUrl,
+                    "Agree",
+                    "Cancel",
+                    "Go url"
+                );
+                switch (option)
                 {
-                    var option = EditorUtility.DisplayDialogComplex(
-                        "NuGet importer",
-                        catalogEntry.id
-                        + " "
-                        + catalogEntry.version
-                        + " need agree license.\nUrl : "
-                        + catalogEntry.licenseUrl,
-                        "Agree",
-                        "Cancel",
-                        "Go url"
-                    );
-                    switch (option)
-                    {
-                        case 0:
-                            break;
-                        case 1:
+                    case 0:
+                        break;
+                    case 1:
+                        return false;
+                    case 2:
+                        Help.BrowseURL(catalogEntry.licenseUrl);
+                        if (!EditorUtility.DisplayDialog(
+                                "NuGet importer",
+                                catalogEntry.id
+                                + " "
+                                + catalogEntry.version
+                                + " need agree license.\nUrl : "
+                                + catalogEntry.licenseUrl,
+                                "Agree",
+                                "Cancel"
+                            ))
+                        {
                             return false;
-                        case 2:
-                            Help.BrowseURL(catalogEntry.licenseUrl);
-                            if (!EditorUtility.DisplayDialog(
-                                    "NuGet importer",
-                                    catalogEntry.id
-                                    + " "
-                                    + catalogEntry.version
-                                    + " need agree license.\nUrl : "
-                                    + catalogEntry.licenseUrl,
-                                    "Agree",
-                                    "Cancel"
-                                ))
-                            {
-                                return false;
-                            }
+                        }
 
-                            break;
-                    }
+                        break;
                 }
             }
 

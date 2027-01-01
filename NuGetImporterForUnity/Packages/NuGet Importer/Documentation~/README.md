@@ -82,9 +82,8 @@ You may want to keep installed packages out of git's tracking. In that case, you
 ```
 
 If you set these packages out of git's tracking, you will get a compile error when you run CI/CD.
-Therefore, if you want to use CI/CD with the packages out of git's tracking, you should take one of the following three ways.
+Therefore, if you want to use CI/CD with the packages out of git's tracking, you should take one of the following three ways. We recommend one of the first two.
 
-- Add `-ignoreCompilerErrors` command line options when launching Unity with batch mode.
 - Add `NUGET_PACKAGE_READY` to `Define Constraints` in .asmdef that depends on the installed package.
 - Enclose your code that depends on the imported packages in the preprocessor directives below.
     ```csharp
@@ -94,6 +93,15 @@ Therefore, if you want to use CI/CD with the packages out of git's tracking, you
 
     #endif
     ```
+- Add `-ignoreCompilerErrors` command line options when launching Unity with batch mode. To run tests in this way, launch Unity once before the tests only to restore the packages. Otherwise, the compile errors before the restore stop the tests.
+    ```bash
+    # 1. Restore the packages.
+    Unity -batchmode -quit -ignoreCompilerErrors -projectPath <project>
+    # 2. Run the tests in the same project.
+    Unity -batchmode -runTests -testPlatform EditMode -projectPath <project>
+    ```
+
+In batch mode, Unity runs the tests or the build after the packages are restored. If they cannot be restored, Unity ends with the exit code 1 without running them.
 
 ## Note
 
