@@ -4,6 +4,7 @@ using System.Linq;
 
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditor.MPE;
 
 using UnityEngine;
 
@@ -23,6 +24,9 @@ namespace kumaS.NuGetImporter.Editor.Setup
             ApiCompatibilityLevel.NET_Standard
         };
 
+        // The same condition as EditorProcess.IsMain, which cannot be used because this assembly does not refer to the one that has it.
+        private static bool IsMainProcess => ProcessService.level == ProcessLevel.Main && !AssetDatabase.IsAssetImportWorkerProcess();
+
         private static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
         {
             SetCorrectDefine();
@@ -31,7 +35,7 @@ namespace kumaS.NuGetImporter.Editor.Setup
         [InitializeOnLoadMethod]
         private static void SetCorrectDefine()
         {
-            if (_isQuitting)
+            if (_isQuitting || !IsMainProcess)
             {
                 return;
             }
@@ -83,6 +87,11 @@ namespace kumaS.NuGetImporter.Editor.Setup
         [InitializeOnLoadMethod]
         private static void SetUnReadyOnQuitting()
         {
+            if (!IsMainProcess)
+            {
+                return;
+            }
+
             EditorApplication.quitting += SetUnReady;
         }
 

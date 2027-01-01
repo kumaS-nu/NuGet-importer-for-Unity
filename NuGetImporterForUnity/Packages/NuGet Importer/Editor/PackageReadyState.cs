@@ -43,6 +43,11 @@ namespace kumaS.NuGetImporter.Editor
         [InitializeOnLoadMethod]
         public static void Init()
         {
+            if (!EditorProcess.IsMain)
+            {
+                return;
+            }
+
             EditorApplication.quitting += SetUnReady;
         }
 
