@@ -753,11 +753,24 @@ namespace kumaS.NuGetImporter.Editor
         /// </summary>
         public static async Task<OperationResult> CleanUp()
         {
+            PackageManagedPluginList[] asmNames = packageAsmNames.managedList.ToArray();
+            Package[] existingPackages = existingPackage.Package.ToArray();
             packageAsmNames.managedList.Clear();
             existingPackage.Package.Clear();
             Save();
             var operation = new CleanUp();
             OperationResult result = await operation.Execute();
+            if (result.State != OperationState.Success)
+            {
+                // The packages remain, so they must remain in the lists too. Otherwise, they could not be managed anymore.
+                packageAsmNames.managedList.Clear();
+                packageAsmNames.managedList.AddRange(asmNames);
+                existingPackage.Package.Clear();
+                existingPackage.Package.AddRange(existingPackages);
+                Save();
+                return result;
+            }
+
             installed.Package.Clear();
             rootPackage.Package.Clear();
             Save();
