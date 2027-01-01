@@ -43,6 +43,9 @@ jobs:
           unityVersion: ${{ matrix.unityVersion }}
           testMode: ${{ matrix.testMode }}
           artifactsPath: ${{ matrix.testMode }}-artifacts
+      # unity-test-runner succeeds even when no tests run, which can happen when the test assembly is not compiled.
+      - name: check that a test passed
+        run: grep -qE '<test-run [^>]*\bpassed="[1-9]' "${{ steps.tests.outputs.artifactsPath }}/${{ matrix.testMode }}-results.xml" || { echo "::error::No tests passed. The test assembly may not have been compiled. See the log of the test step."; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
