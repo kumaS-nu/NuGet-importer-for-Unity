@@ -204,7 +204,20 @@ namespace kumaS.NuGetImporter.Editor
             DataPath = Application.dataPath;
 
             // Unity does not wait for asynchronous processes before it starts the tests or the method given in the command line, so wait here until the packages are restored.
-            WaitOnMainThread(PreparePackagesAsync());
+            try
+            {
+                WaitOnMainThread(PreparePackagesAsync());
+            }
+            catch (Exception e) when (Application.isBatchMode)
+            {
+                // Nobody sees the error in batch mode, so tell the failure by the exit code. Unity does not start the tests or the method after this.
+                UnityEngine.Debug.LogError(
+                    "NuGet importer: Unity ends with the exit code 1, because the packages could not be restored as written in packages.config. Solve the below error, and start Unity again.\n"
+                    + e
+                );
+                EditorApplication.Exit(1);
+                return;
+            }
 
             await LoadInstalledCatalogs();
             NuGetImporterWindow.Initialize();
@@ -303,19 +316,18 @@ namespace kumaS.NuGetImporter.Editor
 
                 if (Application.isBatchMode)
                 {
-                    try
+                    // Unity reloads the scripts even after the repair fails, so without this the repair would be repeated endlessly.
+                    if (!SessionState.GetBool(IsRepairAttemptedKey, false) && await IsNeedToFix())
                     {
-                        // Unity reloads the scripts even after the repair fails, so without this the repair would be repeated endlessly.
-                        if (!SessionState.GetBool(IsRepairAttemptedKey, false) && await IsNeedToFix())
+                        // The repair gets the catalogs one by one, so get them together first to shorten the wait.
+                        await LoadInstalledCatalogs();
+                        SessionState.SetBool(IsRepairAttemptedKey, true);
+                        OperationResult fixResult = await FixPackagesAsync(false);
+                        if (fixResult.State != OperationState.Success)
                         {
-                            // The repair gets the catalogs one by one, so get them together first to shorten the wait.
-                            await LoadInstalledCatalogs();
-                            SessionState.SetBool(IsRepairAttemptedKey, true);
-                            await FixPackagesAsync(false);
+                            throw new InvalidOperationException(fixResult.Message);
                         }
                     }
-                    catch (InvalidOperationException)
-                    { }
                 }
                 else if (NuGetImporterSettings.Instance.AutoPackagePlacementCheck)
                 {
