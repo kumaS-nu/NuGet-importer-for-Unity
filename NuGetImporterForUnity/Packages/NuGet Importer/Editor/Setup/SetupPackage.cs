@@ -27,7 +27,7 @@ namespace kumaS.NuGetImporter.Editor.Setup
         // The same condition as EditorProcess.IsMain, which cannot be used because this assembly does not refer to the one that has it.
         private static bool IsMainProcess => ProcessService.level == ProcessLevel.Main && !AssetDatabase.IsAssetImportWorkerProcess();
 
-        // The same target as SelectedBuildTarget.Current, which cannot be used for the same reason.
+        // The same target as ActiveBuildTarget.Current of kumaS.NuGetImporter.Editor, which cannot be used for the same reason.
         private static NamedBuildTarget ActiveBuildTarget
         {
             get

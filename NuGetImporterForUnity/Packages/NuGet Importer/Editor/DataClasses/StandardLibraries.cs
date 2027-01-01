@@ -23,7 +23,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         {
             get
             {
-                if (_profile != SelectedBuildTarget.ApiCompatibilityLevel)
+                if (_profile != ActiveBuildTarget.ApiCompatibilityLevel)
                 {
                     GetDefaultUnityAssembly();
                 }
@@ -47,7 +47,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
                 _packageIds = standardRef.AsReadOnly();
             }
 
-            _profile = SelectedBuildTarget.ApiCompatibilityLevel;
+            _profile = ActiveBuildTarget.ApiCompatibilityLevel;
         }
     }
 }

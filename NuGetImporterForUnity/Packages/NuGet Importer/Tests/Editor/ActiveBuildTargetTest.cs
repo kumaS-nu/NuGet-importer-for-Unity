@@ -5,7 +5,7 @@ using UnityEditor.Build;
 
 namespace kumaS.NuGetImporter.Editor.Tests
 {
-    public class SelectedBuildTargetTest
+    public class ActiveBuildTargetTest
     {
         private BuildTargetGroup _originalSelectedGroup;
         private StandaloneBuildSubtarget _originalSubtarget;
@@ -27,12 +27,12 @@ namespace kumaS.NuGetImporter.Editor.Tests
         [Test]
         public void SelectingAnotherPlatformInWindowsDoesNotChangeTheTarget()
         {
-            NamedBuildTarget before = SelectedBuildTarget.Current;
+            NamedBuildTarget before = ActiveBuildTarget.Current;
             BuildTargetGroup otherGroup = before == NamedBuildTarget.Android ? BuildTargetGroup.Standalone : BuildTargetGroup.Android;
 
             EditorUserBuildSettings.selectedBuildTargetGroup = otherGroup;
 
-            Assert.That(SelectedBuildTarget.Current, Is.EqualTo(before));
+            Assert.That(ActiveBuildTarget.Current, Is.EqualTo(before));
         }
 
         [Test]
@@ -41,10 +41,10 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assume.That(BuildPipeline.GetBuildTargetGroup(EditorUserBuildSettings.activeBuildTarget), Is.EqualTo(BuildTargetGroup.Standalone));
 
             EditorUserBuildSettings.standaloneBuildSubtarget = StandaloneBuildSubtarget.Player;
-            Assert.That(SelectedBuildTarget.Current, Is.EqualTo(NamedBuildTarget.Standalone));
+            Assert.That(ActiveBuildTarget.Current, Is.EqualTo(NamedBuildTarget.Standalone));
 
             EditorUserBuildSettings.standaloneBuildSubtarget = StandaloneBuildSubtarget.Server;
-            Assert.That(SelectedBuildTarget.Current, Is.EqualTo(NamedBuildTarget.Server));
+            Assert.That(ActiveBuildTarget.Current, Is.EqualTo(NamedBuildTarget.Server));
         }
     }
 }

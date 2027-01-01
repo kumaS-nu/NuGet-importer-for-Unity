@@ -7,7 +7,7 @@ namespace kumaS.NuGetImporter.Editor
     /// <para>Wrapper class of the Unity API that gets the settings of the active build target, which Unity compiles the scripts for. It is not the one selected in the windows of Unity, which changes only by opening the tab of another platform.</para>
     /// <para>アクティブなビルドターゲット（Unityがスクリプトをコンパイルする対象）の設定を取得するUnityのAPIのラッパークラス。Unityの画面で選択中の対象は、別のプラットフォームのタブを開くだけで変わるので使わない。</para>
     /// </summary>
-    internal static class SelectedBuildTarget
+    internal static class ActiveBuildTarget
     {
         internal static NamedBuildTarget Current
         {
