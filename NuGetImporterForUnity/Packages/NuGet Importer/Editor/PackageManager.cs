@@ -29,7 +29,7 @@ namespace kumaS.NuGetImporter.Editor
         private static bool working = false;
         private static readonly XmlSerializer serializer = InstalledPackages.Serializer;
 
-        private static string ProjectSettingsPath { get => DataPath.Replace("Assets", "ProjectSettings"); }
+        private static string ProjectSettingsPath { get => Path.Combine(RootPath, "ProjectSettings"); }
         private static string PackagePath { get => Path.Combine(DataPath, "packages.config"); }
         private static string RootPackagePath { get => Path.Combine(ProjectSettingsPath, "rootPackages.xml"); }
         private static string ExistingPackagePath { get => Path.Combine(ProjectSettingsPath, "existingPackages.xml"); }
@@ -104,7 +104,13 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Thread-safe Application.dataPath.</para>
         /// <para>スレッドセーフなApplication.dataPath。</para>
         /// </summary>
-        public static string DataPath { get; private set; }
+        public static string DataPath { get => Application.dataPath; }
+
+        /// <summary>
+        /// <para>Path of the project directory.</para>
+        /// <para>プロジェクトのディレクトリのパス。</para>
+        /// </summary>
+        internal static string RootPath { get => Path.GetDirectoryName(DataPath); }
 
         /// <summary>
         /// <para>Save the package installation information.</para>
@@ -200,8 +206,6 @@ namespace kumaS.NuGetImporter.Editor
             {
                 return;
             }
-
-            DataPath = Application.dataPath;
 
             // Unity does not wait for asynchronous processes before it starts the tests or the method given in the command line, so wait here until the packages are restored.
             try
@@ -1003,8 +1007,6 @@ namespace kumaS.NuGetImporter.Editor
             return HasNative(path, packageId);
         }
 
-        private static string RootPath { get => DataPath.Replace("Assets", ""); }
-
         internal static bool HasNative(string path, string packageId = "")
         {
             if (!Directory.Exists(path))
@@ -1014,7 +1016,7 @@ namespace kumaS.NuGetImporter.Editor
 
             foreach (var file in Directory.GetFiles(path))
             {
-                var filePath = file.Replace(RootPath, "");
+                var filePath = Path.GetRelativePath(RootPath, file);
                 if (packageId != "")
                 {
                     var splited = filePath.Split('/', '\\');

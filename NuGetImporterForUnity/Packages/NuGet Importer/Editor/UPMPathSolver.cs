@@ -13,7 +13,7 @@ namespace kumaS.NuGetImporter.Editor
     /// </summary>
     internal class UPMPathSolver : PackagePathSolverBase
     {
-        private static string PackagesPath { get => PackageManager.DataPath.Replace("Assets", "Packages"); }
+        private static string PackagesPath { get => Path.Combine(PackageManager.RootPath, "Packages"); }
 
         /// <inheritdoc/>
         internal override Task<string> InstallPath(Package package)
