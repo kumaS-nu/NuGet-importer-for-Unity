@@ -604,19 +604,17 @@ namespace kumaS.NuGetImporter.Editor
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         GUILayout.Label("version", bold);
-                        List<string> versions = onlyStable ? summary.StableVersion : summary.AllVersion;
+                        List<string> versions = summary.GetSelectableVersions(onlyStable);
                         var index = versions.Contains(summary.SelectedVersion)
                             ? versions.IndexOf(summary.SelectedVersion)
                             : 0;
-                        summary.SelectedVersion = versions[EditorGUILayout.Popup(
-                            index,
-                            versions.ToArray(),
-                            GUILayout.ExpandWidth(true)
-                        )];
+                        summary.SelectedVersion = versions.ElementAtOrDefault(
+                            EditorGUILayout.Popup(index, versions.ToArray(), GUILayout.ExpandWidth(true))
+                        );
                         var isSameVersion = summary.SelectedVersion == summary.InstalledVersion;
                         var installText = summary.InstalledVersion == null ? "Install" :
                             isSameVersion ? "Repair" : "Change Version";
-                        using (new EditorGUI.DisabledGroupScope(!isReady || isExist))
+                        using (new EditorGUI.DisabledGroupScope(!isReady || isExist || summary.SelectedVersion == null))
                         {
                             if (GUILayout.Button(installText, GUILayout.ExpandWidth(true)))
                             {
@@ -668,7 +666,7 @@ namespace kumaS.NuGetImporter.Editor
                                 {
                                     tasks.Add(
                                         PackageOperation(
-                                            PackageManager.UninstallPackagesAsync(summary.PackageId.ToString(), onlyStable),
+                                            PackageManager.UninstallPackagesAsync(summary.PackageId.ToString()),
                                             window,
                                             summary.PackageId
                                         )

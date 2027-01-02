@@ -32,7 +32,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
         {
             IEnumerable<Package> requiredPackages = await DependencySolver.FindRequiredPackagesWhenChangeVersion(_id, _version, controlledPackages, _onlyStable, _method);
 
-            requiredPackages = requiredPackages.Where(package => controlledPackages.Existing.All(exist => package.ID != exist.ID)).ToArray();
             Package[] rootPackages = requiredPackages.Where(package => controlledPackages.Root.Any(root => root.ID == package.ID)).ToArray();
             Package[] installPackages = requiredPackages.Where(package => !controlledPackages.IsInstalled(package)).ToArray();
             Package[] keptPackages = requiredPackages.Where(controlledPackages.IsInstalled).ToArray();

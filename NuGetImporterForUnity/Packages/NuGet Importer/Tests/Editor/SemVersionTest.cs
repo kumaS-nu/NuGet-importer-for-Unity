@@ -10,6 +10,8 @@ namespace kumaS.NuGetImporter.Editor.Tests
 {
     public class SemVersionTest
     {
+        private readonly string[] developmentVersions = { "0.5.0", "0.6.0", "0.7.0", "1.0.0-alpha", "1.0.0-beta" };
+
         private readonly string[] setVersion = new string[]
             {
                 "1.0.0-alpha",
@@ -565,6 +567,40 @@ namespace kumaS.NuGetImporter.Editor.Tests
             );
 
             Assert.That(selected, Is.EqualTo(setVersion));
+        }
+
+        [TestCase("[0.6.0]", "0.6.0")]
+        [TestCase("0.5.0", "0.6.0")]
+        [TestCase("[1.0.0-alpha]", "1.0.0-alpha")]
+        [TestCase("0.5.0", "1.0.0-alpha")]
+        public void InstalledDevelopmentVersionIsSelected(string allowedVersion, string installedVersion)
+        {
+            var semVer = new SemVer() { ExistVersion = developmentVersions.ToList(), AllowedVersion = allowedVersion };
+
+            Assert.That(semVer.GetSuitVersion(installedVersions: new[] { installedVersion }), Is.EqualTo(installedVersion));
+        }
+
+        [TestCase("[0.6.0]", "0.5.0")]
+        [TestCase("[1.0.0-beta]", "1.0.0-alpha")]
+        public void DevelopmentVersionThatIsNotInstalledIsNotSelected(string allowedVersion, string installedVersion)
+        {
+            var semVer = new SemVer() { ExistVersion = developmentVersions.ToList(), AllowedVersion = allowedVersion };
+
+            Assert.Throws<InvalidOperationException>(() => semVer.GetSuitVersion(installedVersions: new[] { installedVersion }));
+        }
+
+        [TestCase(VersionSelectMethod.Suit, ExpectedResult = "0.6.0")]
+        [TestCase(VersionSelectMethod.Highest, ExpectedResult = "1.1.0")]
+        [TestCase(VersionSelectMethod.Lowest, ExpectedResult = "0.6.0")]
+        public string MethodSelectsFromStableVersionsAndInstalledVersion(VersionSelectMethod method)
+        {
+            var semVer = new SemVer()
+            {
+                ExistVersion = new List<string>() { "0.5.0", "0.6.0", "0.7.0", "1.0.0", "1.1.0" },
+                AllowedVersion = "0.5.0"
+            };
+
+            return semVer.GetSuitVersion(true, method, new[] { "0.6.0" });
         }
 
         #endregion

@@ -8,8 +8,8 @@ using kumaS.NuGetImporter.Editor.DataClasses;
 namespace kumaS.NuGetImporter.Editor
 {
     /// <summary>
-    /// <para>Class that provides a method to resolve package dependencies.</para>
-    /// <para>依存関係を解決するメソッドを提供するクラス。</para>
+    /// <para>Class that provides a method to resolve package dependencies. Packages existing out of control are not resolved and not included in the results, because their dependencies are regarded as existing too. Even if only stable versions are used, the versions already installed can be selected.</para>
+    /// <para>依存関係を解決するメソッドを提供するクラス。管理外にあるパッケージは、依存先も既にあるものとみなすので、解決せず、結果にも含めない。安定版のみをつかうときでも、既にインストールされているバージョンは選択できる。</para>
     /// </summary>
     public static class DependencySolver
     {
@@ -61,7 +61,7 @@ namespace kumaS.NuGetImporter.Editor
                 new List<(CaseInsensitiveString packageId, string version)>() { (packageId, version) };
             packageList = packageList.Concat(controlledPackages.Root.Select(package => (id: package.ID, version: package.Version)));
             IEnumerable<Package> requiredPackages =
-                await GetInputedRequiredPackageList(packageList, onlyStable, method);
+                await GetInputedRequiredPackageList(packageList, controlledPackages, onlyStable, method);
             return requiredPackages.ToList();
         }
 
@@ -114,7 +114,7 @@ namespace kumaS.NuGetImporter.Editor
                 .Select(package => (id: package.ID, version: package.Version));
             packageList = packageList.Append((packageId, version)).ToArray();
             IEnumerable<Package> requiredPackages =
-                await GetInputedRequiredPackageList(packageList, onlyStable, method);
+                await GetInputedRequiredPackageList(packageList, controlledPackages, onlyStable, method);
             return requiredPackages.ToList();
         }
 
@@ -155,13 +155,13 @@ namespace kumaS.NuGetImporter.Editor
             IEnumerable<(CaseInsensitiveString packageId, string version)> packageList =
                 controlledPackages.Root.Select(package => (id: package.ID, version: package.Version)).ToArray();
             IEnumerable<Package> requiredPackages =
-                await GetInputedRequiredPackageList(packageList, onlyStable, method);
+                await GetInputedRequiredPackageList(packageList, controlledPackages, onlyStable, method);
             return requiredPackages.ToList();
         }
 
         /// <summary>
-        /// <para>Find removable packages when the specified package is removed.</para>
-        /// <para>特定のパッケージを除去した際取り除けるパッケージを探す。</para>
+        /// <para>Find removable packages when the specified package is removed. The dependencies of the installed versions are used, so no version is selected here.</para>
+        /// <para>特定のパッケージを除去した際取り除けるパッケージを探す。インストール済みのバージョンの依存関係を使うので、ここではバージョンを選択しない。</para>
         /// </summary>
         /// <param name="removePackageId">
         /// <para>Remove package.</para>
@@ -171,49 +171,59 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>List of packages currently under control.</para>
         /// <para>現在制御下にあるパッケージ一覧。</para>
         /// </param>
-        /// <param name="onlyStable">
-        /// <para>Whether use only stable version.</para>
-        /// <para>安定版のみつかうか。</para>
-        /// </param>
-        /// <param name="method">
-        /// <para>Method to select a version.</para>
-        /// <para>バージョンを選択する方法。</para>
-        /// </param>
         /// <returns>
         /// <para>Removable packages.</para>
         /// <para>除去可能なパッケージ。</para>
         /// </returns>
-        /// <exception cref="System.InvalidOperationException">
-        /// <para>Thrown when dependency conflict occered.</para>
-        /// <para>依存関係に衝突があるときthrowされる。</para>
-        /// </exception>
         /// <exception cref="System.ArgumentException">
-        /// <para>Thrown when there is a circular reference or there is no version of package.</para>
-        /// <para>循環参照があるときまたはパッケージのバージョンがないときthrowされる。</para>
+        /// <para>Thrown when the catalog of an installed package does not have the installed version.</para>
+        /// <para>インストール済みのパッケージのカタログに、そのバージョンがないときthrowされる。</para>
         /// </exception>
         public static async Task<List<Package>> FindRemovablePackages(
             string removePackageId,
-            ReadOnlyControlledPackages controlledPackages,
-            bool onlyStable = true,
-            VersionSelectMethod method = VersionSelectMethod.Suit
+            ReadOnlyControlledPackages controlledPackages
         )
         {
-            IEnumerable<(CaseInsensitiveString packageId, string version)> installed = controlledPackages.Root
-                .Where(package => removePackageId != package.ID)
-                .Select(package => (id: package.ID, version: package.Version))
-                .ToArray();
-            IEnumerable<DependencyNode> allPackages = await GetInputedDependencyList(installed, onlyStable, method);
-            IEnumerable<CaseInsensitiveString> allPackagesName = allPackages.Select(package => package.PackageName);
-            return PackageManager.Installed.Package.Where(pkg => !allPackagesName.Contains(pkg.ID)).ToList();
+            var neededPackages = new List<Package>();
+            Package[] foundPackages = controlledPackages.Root
+                                                        .Where(root => root.ID != removePackageId && !IsExisting(root.ID, controlledPackages))
+                                                        .ToArray();
+            while (foundPackages.Any())
+            {
+                neededPackages.AddRange(foundPackages);
+                IEnumerable<Dependency>[] dependencies = await Task.WhenAll(
+                    foundPackages.Select(package => GetDependenciesOfInstalledVersion(package, controlledPackages))
+                );
+                foundPackages = controlledPackages.Installed
+                                                  .Where(installed => dependencies.SelectMany(list => list).Any(dependency => installed.ID == dependency.id))
+                                                  .Except(neededPackages)
+                                                  .ToArray();
+            }
+
+            return controlledPackages.Installed
+                                     .Where(installed => neededPackages.All(needed => needed.ID != installed.ID))
+                                     .ToList();
+        }
+
+        private static async Task<IEnumerable<Dependency>> GetDependenciesOfInstalledVersion(
+            Package package,
+            ReadOnlyControlledPackages controlledPackages
+        )
+        {
+            Catalog catalog = await NuGet.GetCatalog(package.ID.ToString());
+            Catalogentry catalogEntry = catalog.FindEntry(package.Version)
+                                        ?? throw new ArgumentException($"{package.ID} does not have version {package.Version}.");
+            return GetDependencies(SelectDependencyGroups(catalogEntry, FrameworkName.TARGET), controlledPackages);
         }
 
         private static async Task<IEnumerable<Package>> GetInputedRequiredPackageList(
             IEnumerable<(CaseInsensitiveString, string)> packages,
+            ReadOnlyControlledPackages controlledPackages,
             bool onlyStable,
             VersionSelectMethod method
         )
         {
-            IEnumerable<DependencyNode> dependency = await GetInputedDependencyList(packages, onlyStable, method);
+            IEnumerable<DependencyNode> dependency = await GetInputedDependencyList(packages, controlledPackages, onlyStable, method);
             return dependency.Select(
                 package =>
                 {
@@ -229,7 +239,8 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         private static async Task<IEnumerable<DependencyNode>> GetInputedDependencyList(
-            IEnumerable<(CaseInsensitiveString, string)> packages,
+            IEnumerable<(CaseInsensitiveString id, string version)> packages,
+            ReadOnlyControlledPackages controlledPackages,
             bool onlyStable,
             VersionSelectMethod method
         )
@@ -240,12 +251,12 @@ namespace kumaS.NuGetImporter.Editor
             List<string> targetFramework = FrameworkName.TARGET;
 
             // First, search for packages that may be necessary.
-            foreach (var (packageId, version) in packages)
+            foreach (var (packageId, version) in packages.Where(package => !IsExisting(package.id, controlledPackages)))
             {
                 var node = new DependencyNode(packageId, "[" + version + "]");
                 lock (tasks)
                 {
-                    tasks.Add(FindDependency(node, targetFramework, allNode, onlyStable, method));
+                    tasks.Add(FindDependency(node, controlledPackages, targetFramework, allNode, onlyStable, method));
                 }
             }
 
@@ -299,7 +310,7 @@ namespace kumaS.NuGetImporter.Editor
                             }
 
                             // Merge only handles the ranges, so check here that a version matching the settings exists.
-                            mergedVersion.GetSuitVersion(onlyStable, method);
+                            mergedVersion.GetSuitVersion(onlyStable, method, GetInstalledVersions(topNode[0].PackageName, controlledPackages));
                         }
                         catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
                         {
@@ -324,7 +335,7 @@ namespace kumaS.NuGetImporter.Editor
                         }
 
                         margeNode.DependedNode.AddRange(dependedPackage);
-                        await FindDependency(margeNode, targetFramework, allNode, onlyStable, method);
+                        await FindDependency(margeNode, controlledPackages, targetFramework, allNode, onlyStable, method);
                         confirmedNode.Add(margeNode);
                     }
                 }
@@ -333,18 +344,28 @@ namespace kumaS.NuGetImporter.Editor
             return confirmedNode;
         }
 
+        private static bool IsExisting(CaseInsensitiveString packageId, ReadOnlyControlledPackages controlledPackages)
+        {
+            return controlledPackages.Existing.Any(existing => existing.ID == packageId);
+        }
+
+        private static IEnumerable<string> GetInstalledVersions(CaseInsensitiveString packageId, ReadOnlyControlledPackages controlledPackages)
+        {
+            return controlledPackages.Installed.Where(installed => installed.ID == packageId).Select(installed => installed.Version);
+        }
+
         private static async Task FindDependency(
             DependencyNode node,
+            ReadOnlyControlledPackages controlledPackages,
             List<string> targetFramework,
             Dictionary<CaseInsensitiveString, List<DependencyNode>> allNode,
             bool onlyStable,
             VersionSelectMethod method
         )
         {
-            var tasks = new List<Task>();
             Catalog catalog = await NuGet.GetCatalog(node.PackageName.ToString());
             node.Version.ExistVersion = catalog.GetAllVersion();
-            node.Version.SelectedVersion = node.Version.GetSuitVersion(onlyStable, method);
+            node.Version.SelectedVersion = node.Version.GetSuitVersion(onlyStable, method, GetInstalledVersions(node.PackageName, controlledPackages));
             lock (allNode)
             {
                 if (allNode.TryGetValue(node.PackageName, out List<DependencyNode> samePackage))
@@ -365,87 +386,56 @@ namespace kumaS.NuGetImporter.Editor
                 throw new ArgumentException("There is no such version of that package.");
             }
 
-            Dependencygroup[] dependencyGroup = catalogEntry.dependencyGroups;
-            if (dependencyGroup == null)
-            {
-                node.TargetFramework = targetFramework.First();
-                return;
-            }
+            Dependencygroup[] dependencyGroups = SelectDependencyGroups(catalogEntry, targetFramework);
+            var groupFramework = dependencyGroups.LastOrDefault()?.targetFramework;
+            node.TargetFramework = string.IsNullOrEmpty(groupFramework) ? targetFramework.First() : groupFramework;
 
-            IEnumerable<Dependencygroup> dependencyGroups = dependencyGroup.Where(
-                group => group.targetFramework == null
-                         || group.targetFramework == ""
-                         || targetFramework.Contains(group.targetFramework)
+            await Task.WhenAll(
+                GetDependencies(dependencyGroups, controlledPackages).Select(
+                    dependency => FindChildDependency(
+                        dependency.id,
+                        dependency.range,
+                        node,
+                        controlledPackages,
+                        targetFramework,
+                        allNode,
+                        onlyStable,
+                        method
+                    )
+                )
             );
-            if (dependencyGroups == null || !dependencyGroups.Any())
-            {
-                node.TargetFramework = targetFramework.First();
-            }
-            else
-            {
-                var dependencies = new List<Dependency>();
-                IEnumerable<Dependencygroup> dependAllGroup = dependencyGroups.Where(
-                    depend => depend.targetFramework == null || depend.targetFramework == ""
-                );
-                if (dependAllGroup.Any())
-                {
-                    dependencies.AddRange(dependAllGroup.First().dependencies);
-                    node.TargetFramework = targetFramework.First();
-                }
+        }
 
-                IOrderedEnumerable<Dependencygroup> dependGroups = dependencyGroups.Except(dependAllGroup)
-                    .OrderBy(
-                        depend =>
-                        {
-                            var ret = targetFramework.IndexOf(depend.targetFramework);
-                            return ret < 0 ? int.MaxValue : ret;
-                        }
-                    );
+        // Both the group without a framework and the group of the most preferred framework are used.
+        private static Dependencygroup[] SelectDependencyGroups(Catalogentry catalogEntry, List<string> targetFramework)
+        {
+            Dependencygroup[] groups = catalogEntry.dependencyGroups ?? Array.Empty<Dependencygroup>();
+            IEnumerable<Dependencygroup> commonGroup = groups.Where(group => string.IsNullOrEmpty(group.targetFramework))
+                                                             .Take(1);
+            IEnumerable<Dependencygroup> preferredGroup = groups.Where(group => targetFramework.Contains(group.targetFramework))
+                                                                .OrderBy(group => targetFramework.IndexOf(group.targetFramework))
+                                                                .Take(1);
+            return commonGroup.Concat(preferredGroup).ToArray();
+        }
 
-                if (dependGroups.Any())
-                {
-                    Dependencygroup dependGroup = dependGroups.First();
-                    node.TargetFramework = dependGroup.targetFramework;
-                    if (dependGroups.First().dependencies != null)
-                    {
-                        dependencies.AddRange(dependGroup.dependencies);
-                    }
-                }
-
-                dependencies.RemoveAll(d => StandardLibraries.PackageIds.Contains(d.id));
-                dependencies.RemoveAll(d => NuGetImporterSettings.Instance.IgnorePackages.Contains(d.id));
-
-                if (dependencies.Any())
-                {
-                    foreach (Dependency dependency in dependencies)
-                    {
-                        tasks.Add(
-                            FindChildDependency(
-                                dependency.id,
-                                dependency.range,
-                                node,
-                                targetFramework,
-                                allNode,
-                                onlyStable,
-                                method
-                            )
-                        );
-                    }
-                }
-
-                if (node.TargetFramework == null || node.TargetFramework == "")
-                {
-                    node.TargetFramework = targetFramework.First();
-                }
-            }
-
-            await Task.WhenAll(tasks);
+        private static IEnumerable<Dependency> GetDependencies(
+            IEnumerable<Dependencygroup> dependencyGroups,
+            ReadOnlyControlledPackages controlledPackages
+        )
+        {
+            return dependencyGroups.SelectMany(group => group.dependencies ?? Array.Empty<Dependency>())
+                                   .Where(
+                                       dependency => !StandardLibraries.PackageIds.Contains(dependency.id)
+                                                     && !NuGetImporterSettings.Instance.IgnorePackages.Contains(dependency.id)
+                                                     && !IsExisting(dependency.id, controlledPackages)
+                                   );
         }
 
         private static async Task FindChildDependency(
             string packageName,
             string allowedVersion,
             DependencyNode parent,
+            ReadOnlyControlledPackages controlledPackages,
             List<string> targetFramework,
             Dictionary<CaseInsensitiveString, List<DependencyNode>> allNode,
             bool onlyStable,
@@ -456,7 +446,7 @@ namespace kumaS.NuGetImporter.Editor
             parent.DependingNode.Add(childNode);
             childNode.DependedNode.Add(parent);
             EnsureNoCircularReference(childNode);
-            await FindDependency(childNode, targetFramework, allNode, onlyStable, method);
+            await FindDependency(childNode, controlledPackages, targetFramework, allNode, onlyStable, method);
         }
 
         private static void EnsureNoCircularReference(

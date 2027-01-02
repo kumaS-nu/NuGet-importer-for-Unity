@@ -34,7 +34,7 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
             SelectedVersion = selectedVersion;
             InstalledVersion = selectedVersion;
             AllVersion = data.GetAllVersion().AsEnumerable().Reverse().ToList();
-            StableVersion = AllVersion.Where(version => !version.Contains('-') && version[0] != '0').ToList();
+            StableVersion = AllVersion.Where(IsStable).ToList();
         }
 
         public PackageSummary(
@@ -51,8 +51,35 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
             Image = image;
             SelectedVersion = selectedVersion;
             InstalledVersion = installedVersion;
-            AllVersion = allVersion;
-            StableVersion = AllVersion.Where(version => !version.Contains('-') && version[0] != '0').ToList();
+            // The installed version can be unlisted, and the search results do not have unlisted versions.
+            AllVersion = installedVersion == null || allVersion.Contains(installedVersion)
+                ? allVersion
+                : SemVer.SortVersion(allVersion.Append(installedVersion));
+            StableVersion = AllVersion.Where(IsStable).ToList();
+        }
+
+        /// <summary>
+        /// <para>Get the versions to be displayed as options, in descending order. The installed version is always included, so that it can be repaired or uninstalled.</para>
+        /// <para>選択肢として表示するバージョンを、降順で取得する。インストールされているバージョンは、修復やアンインストールができるように、常に含める。</para>
+        /// </summary>
+        /// <param name="onlyStable">
+        /// <para>Whether only stable.</para>
+        /// <para>安定版のみか。</para>
+        /// </param>
+        /// <returns>
+        /// <para>Selectable versions. Empty if the package is not installed and has only development versions while only stable versions are used.</para>
+        /// <para>選択できるバージョン。安定版のみのときに、インストールされておらず、開発版しか無ければ空。</para>
+        /// </returns>
+        internal List<string> GetSelectableVersions(bool onlyStable)
+        {
+            return onlyStable
+                ? AllVersion.Where(version => IsStable(version) || version == InstalledVersion).ToList()
+                : AllVersion;
+        }
+
+        private static bool IsStable(string version)
+        {
+            return !version.Contains('-') && version[0] != '0';
         }
     }
 }

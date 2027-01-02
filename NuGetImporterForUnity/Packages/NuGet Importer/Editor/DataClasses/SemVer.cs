@@ -305,6 +305,10 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         /// <para>How to select a version.</para>
         /// <para>バージョンを選択する方法。</para>
         /// </param>
+        /// <param name="installedVersions">
+        /// <para>Versions already installed. They can be selected even if they are not stable and only stable versions are used.</para>
+        /// <para>既にインストールされているバージョン。安定版のみをつかうときに、安定版でなくても選択できる。</para>
+        /// </param>
         /// <returns>
         /// <para>Suitable version</para>
         /// <para>最適なバージョン</para>
@@ -317,9 +321,18 @@ namespace kumaS.NuGetImporter.Editor.DataClasses
         /// <para>Thrown when given invalid method.</para>
         /// <para>無効な選択方法が与えられたときthrowされる。</para>
         /// </exception>
-        public string GetSuitVersion(bool onlyStable = true, VersionSelectMethod method = VersionSelectMethod.Suit)
+        public string GetSuitVersion(
+            bool onlyStable = true,
+            VersionSelectMethod method = VersionSelectMethod.Suit,
+            IEnumerable<string> installedVersions = null
+        )
         {
-            var selectable = _existVersions.Where(version => !onlyStable || IsStable(version));
+            List<string[]> installed = (installedVersions ?? Enumerable.Empty<string>()).Select(version => version.Split('.')).ToList();
+            var selectable = _existVersions.Where(
+                version => !onlyStable
+                           || IsStable(version)
+                           || installed.Any(installedVersion => CompareVersion(version, installedVersion) == 0)
+            );
             var candidates = selectable.Where(IsAllowedVersion).ToList();
             if (!candidates.Any())
             {
