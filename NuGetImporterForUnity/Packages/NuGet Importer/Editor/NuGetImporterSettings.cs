@@ -21,7 +21,7 @@ namespace kumaS.NuGetImporter.Editor
         [InitializeOnLoadMethod]
         private static void SetProjectSettingsPath()
         {
-            _projectSettingsPath = Application.dataPath.Replace("Assets", "ProjectSettings");
+            _projectSettingsPath = Path.Combine(PackageManager.RootPath, "ProjectSettings");
         }
 
         internal static void EnsureSetProjectSettingsPath()

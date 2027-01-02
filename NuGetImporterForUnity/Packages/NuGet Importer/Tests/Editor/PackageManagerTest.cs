@@ -202,6 +202,12 @@ namespace kumaS.NuGetImporter.Editor.Tests
             Assert.That(isEnded, Is.True);
         }
 
+        [Test]
+        public void DataPathCanBeReadFromOtherThreads()
+        {
+            Assert.That(Task.Run(() => PackageManager.DataPath).Result, Is.EqualTo(Application.dataPath));
+        }
+
         private static void AddCatalog(Catalogentry entry)
         {
             NuGet.CatalogCache.Add(

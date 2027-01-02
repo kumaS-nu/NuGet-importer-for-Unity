@@ -92,7 +92,8 @@ namespace kumaS.NuGetImporter.Editor
             IEnumerable<string> nativeDirectory = await Task.WhenAll(tasks);
             IEnumerable<string> nativeNugetDirectory = natives.Select(
                 package => Path.Combine(
-                    PackageManager.DataPath.Replace("Assets", "NuGet"),
+                    PackageManager.RootPath,
+                    "NuGet",
                     package.ID.ToString().ToLowerInvariant() + "." + package.Version.ToLowerInvariant()
                 )
             );
@@ -155,9 +156,9 @@ namespace kumaS.NuGetImporter.Editor
         {
             var extractPath = await PathSolver.InstallPath(package);
             var nupkgName = package.ID.ToString().ToLowerInvariant() + "." + package.Version.ToLowerInvariant() + ".nupkg";
-            var tempPath = PackageManager.DataPath.Replace("Assets", "Temp");
+            var tempPath = Path.Combine(PackageManager.RootPath, "Temp");
             var downloadPath = Path.Combine(tempPath, nupkgName);
-            var nugetPath = PackageManager.DataPath.Replace("Assets", "NuGet");
+            var nugetPath = Path.Combine(PackageManager.RootPath, "NuGet");
             var nugetPackagePath = Path.Combine(
                 nugetPath,
                 package.ID.ToString().ToLowerInvariant() + "." + package.Version.ToLowerInvariant()
@@ -475,7 +476,8 @@ namespace kumaS.NuGetImporter.Editor
         {
             var path = await PathSolver.InstallPath(package);
             var nugetPackagePath = Path.Combine(
-                PackageManager.DataPath.Replace("Assets", "NuGet"),
+                PackageManager.RootPath,
+                "NuGet",
                 package.ID.ToString().ToLowerInvariant() + "." + package.Version.ToLowerInvariant()
             );
             var tasks = new List<Task>
