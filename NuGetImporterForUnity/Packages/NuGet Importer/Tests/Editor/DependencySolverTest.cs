@@ -3216,6 +3216,115 @@ namespace kumaS.NuGetImporter.Editor.Tests
 
         #endregion
 
+        #region Test of packages existing out of control
+
+        // E needs F 1.1.0-alpha or later, so F becomes 2.0.0 if E is resolved.
+        [UnityTest]
+        public IEnumerator DependenciesOfExistingPackageAreNotRequired()
+        {
+            SetNoInstalled();
+            PackageManager.existingPackage.Package.Add(new Package { ID = "e", Version = "0.0.0" });
+
+            Task<List<Package>> task = DependencySolver.FindRequiredPackages("D", "1.0.0", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(
+                task.Result,
+                new[]
+                {
+                    new Package { ID = "D", Version = "1.0.0" },
+                    new Package { ID = "F", Version = "1.0.0" }
+                }
+            );
+        }
+
+        // J and L need different versions of K. See FindRequiredPackagesTestNoStableInMergedRange for the case where K does not exist.
+        [UnityTest]
+        public IEnumerator ExistingPackageDoesNotCauseConflict()
+        {
+            SetNoInstalled();
+            PackageManager.existingPackage.Package.Add(new Package { ID = "K", Version = "0.0.0" });
+
+            Task<List<Package>> task = DependencySolver.FindRequiredPackages("J", "1.0.0", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(
+                task.Result,
+                new[]
+                {
+                    new Package { ID = "J", Version = "1.0.0" },
+                    new Package { ID = "L", Version = "1.0.0" }
+                }
+            );
+        }
+
+        [UnityTest]
+        public IEnumerator ExistingPackageIsNotRequiredWhenChangingVersion()
+        {
+            SetNoInstalled();
+            PackageManager.installed.Package.Add(new Package { ID = "B", Version = "1.0.0" });
+            PackageManager.rootPackage.Package.Add(new Package { ID = "B", Version = "1.0.0" });
+            PackageManager.existingPackage.Package.Add(new Package { ID = "C", Version = "0.0.0" });
+
+            Task<List<Package>> task = DependencySolver.FindRequiredPackagesWhenChangeVersion("B", "2.0.0", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(task.Result, new[] { new Package { ID = "B", Version = "2.0.0" } });
+        }
+
+        // A root package can exist out of control, because a root package skipped in a restoration is kept in the root packages.
+        [UnityTest]
+        public IEnumerator ExistingPackagesAreNotRequiredWhenCheckingAllPackages()
+        {
+            SetNoInstalled();
+            PackageManager.installed.Package.Add(new Package { ID = "B", Version = "1.0.0" });
+            PackageManager.rootPackage.Package.AddRange(new[]
+            {
+                new Package { ID = "B", Version = "1.0.0" },
+                new Package { ID = "E", Version = "1.0.0" }
+            });
+            PackageManager.existingPackage.Package.AddRange(new[]
+            {
+                new Package { ID = "C", Version = "0.0.0" },
+                new Package { ID = "E", Version = "0.0.0" }
+            });
+
+            Task<List<Package>> task = DependencySolver.CheckAllPackage(PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(task.Result, new[] { new Package { ID = "B", Version = "1.0.0" } });
+        }
+
+        [UnityTest]
+        public IEnumerator PackageCanBeRemovedWhenOthersDependOnExistingPackage()
+        {
+            SetNoInstalled();
+            PackageManager.installed.Package.AddRange(new[]
+            {
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "J", Version = "1.0.0" },
+                new Package { ID = "L", Version = "1.0.0" }
+            });
+            PackageManager.rootPackage.Package.AddRange(new[]
+            {
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "J", Version = "1.0.0" }
+            });
+            PackageManager.existingPackage.Package.Add(new Package { ID = "K", Version = "0.0.0" });
+
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+
+            yield return task.AsEnumerator();
+
+            IsEqual(task.Result, new[] { new Package { ID = "A", Version = "1.0.0" } });
+        }
+
+        #endregion
+
         #region TearDown
 
         [OneTimeTearDown]

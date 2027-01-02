@@ -44,9 +44,6 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 _onlyStable,
                 _method
             );
-            requiredPackages = requiredPackages
-                               .Where(package => controlledPackages.Existing.All(exist => package.ID != exist.ID))
-                               .ToArray();
 
             var rootPackages = requiredPackages
                                .Where(req => controlledPackages.Root.Any(root => root.ID == req.ID))

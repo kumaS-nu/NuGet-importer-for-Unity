@@ -8,8 +8,8 @@ using kumaS.NuGetImporter.Editor.DataClasses;
 namespace kumaS.NuGetImporter.Editor
 {
     /// <summary>
-    /// <para>Class that provides a method to resolve package dependencies.</para>
-    /// <para>依存関係を解決するメソッドを提供するクラス。</para>
+    /// <para>Class that provides a method to resolve package dependencies. Packages existing out of control are not resolved and not included in the results, because their dependencies are regarded as existing too.</para>
+    /// <para>依存関係を解決するメソッドを提供するクラス。管理外にあるパッケージは、依存先も既にあるものとみなすので、解決せず、結果にも含めない。</para>
     /// </summary>
     public static class DependencySolver
     {
@@ -61,7 +61,7 @@ namespace kumaS.NuGetImporter.Editor
                 new List<(CaseInsensitiveString packageId, string version)>() { (packageId, version) };
             packageList = packageList.Concat(controlledPackages.Root.Select(package => (id: package.ID, version: package.Version)));
             IEnumerable<Package> requiredPackages =
-                await GetInputedRequiredPackageList(packageList, onlyStable, method);
+                await GetInputedRequiredPackageList(packageList, controlledPackages, onlyStable, method);
             return requiredPackages.ToList();
         }
 
@@ -114,7 +114,7 @@ namespace kumaS.NuGetImporter.Editor
                 .Select(package => (id: package.ID, version: package.Version));
             packageList = packageList.Append((packageId, version)).ToArray();
             IEnumerable<Package> requiredPackages =
-                await GetInputedRequiredPackageList(packageList, onlyStable, method);
+                await GetInputedRequiredPackageList(packageList, controlledPackages, onlyStable, method);
             return requiredPackages.ToList();
         }
 
@@ -155,7 +155,7 @@ namespace kumaS.NuGetImporter.Editor
             IEnumerable<(CaseInsensitiveString packageId, string version)> packageList =
                 controlledPackages.Root.Select(package => (id: package.ID, version: package.Version)).ToArray();
             IEnumerable<Package> requiredPackages =
-                await GetInputedRequiredPackageList(packageList, onlyStable, method);
+                await GetInputedRequiredPackageList(packageList, controlledPackages, onlyStable, method);
             return requiredPackages.ToList();
         }
 
@@ -202,18 +202,19 @@ namespace kumaS.NuGetImporter.Editor
                 .Where(package => removePackageId != package.ID)
                 .Select(package => (id: package.ID, version: package.Version))
                 .ToArray();
-            IEnumerable<DependencyNode> allPackages = await GetInputedDependencyList(installed, onlyStable, method);
+            IEnumerable<DependencyNode> allPackages = await GetInputedDependencyList(installed, controlledPackages, onlyStable, method);
             IEnumerable<CaseInsensitiveString> allPackagesName = allPackages.Select(package => package.PackageName);
             return PackageManager.Installed.Package.Where(pkg => !allPackagesName.Contains(pkg.ID)).ToList();
         }
 
         private static async Task<IEnumerable<Package>> GetInputedRequiredPackageList(
             IEnumerable<(CaseInsensitiveString, string)> packages,
+            ReadOnlyControlledPackages controlledPackages,
             bool onlyStable,
             VersionSelectMethod method
         )
         {
-            IEnumerable<DependencyNode> dependency = await GetInputedDependencyList(packages, onlyStable, method);
+            IEnumerable<DependencyNode> dependency = await GetInputedDependencyList(packages, controlledPackages, onlyStable, method);
             return dependency.Select(
                 package =>
                 {
@@ -229,7 +230,8 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         private static async Task<IEnumerable<DependencyNode>> GetInputedDependencyList(
-            IEnumerable<(CaseInsensitiveString, string)> packages,
+            IEnumerable<(CaseInsensitiveString id, string version)> packages,
+            ReadOnlyControlledPackages controlledPackages,
             bool onlyStable,
             VersionSelectMethod method
         )
@@ -240,12 +242,12 @@ namespace kumaS.NuGetImporter.Editor
             List<string> targetFramework = FrameworkName.TARGET;
 
             // First, search for packages that may be necessary.
-            foreach (var (packageId, version) in packages)
+            foreach (var (packageId, version) in packages.Where(package => !IsExisting(package.id, controlledPackages)))
             {
                 var node = new DependencyNode(packageId, "[" + version + "]");
                 lock (tasks)
                 {
-                    tasks.Add(FindDependency(node, targetFramework, allNode, onlyStable, method));
+                    tasks.Add(FindDependency(node, controlledPackages, targetFramework, allNode, onlyStable, method));
                 }
             }
 
@@ -324,7 +326,7 @@ namespace kumaS.NuGetImporter.Editor
                         }
 
                         margeNode.DependedNode.AddRange(dependedPackage);
-                        await FindDependency(margeNode, targetFramework, allNode, onlyStable, method);
+                        await FindDependency(margeNode, controlledPackages, targetFramework, allNode, onlyStable, method);
                         confirmedNode.Add(margeNode);
                     }
                 }
@@ -333,8 +335,14 @@ namespace kumaS.NuGetImporter.Editor
             return confirmedNode;
         }
 
+        private static bool IsExisting(CaseInsensitiveString packageId, ReadOnlyControlledPackages controlledPackages)
+        {
+            return controlledPackages.Existing.Any(existing => existing.ID == packageId);
+        }
+
         private static async Task FindDependency(
             DependencyNode node,
+            ReadOnlyControlledPackages controlledPackages,
             List<string> targetFramework,
             Dictionary<CaseInsensitiveString, List<DependencyNode>> allNode,
             bool onlyStable,
@@ -414,6 +422,7 @@ namespace kumaS.NuGetImporter.Editor
 
                 dependencies.RemoveAll(d => StandardLibraries.PackageIds.Contains(d.id));
                 dependencies.RemoveAll(d => NuGetImporterSettings.Instance.IgnorePackages.Contains(d.id));
+                dependencies.RemoveAll(d => IsExisting(d.id, controlledPackages));
 
                 if (dependencies.Any())
                 {
@@ -424,6 +433,7 @@ namespace kumaS.NuGetImporter.Editor
                                 dependency.id,
                                 dependency.range,
                                 node,
+                                controlledPackages,
                                 targetFramework,
                                 allNode,
                                 onlyStable,
@@ -446,6 +456,7 @@ namespace kumaS.NuGetImporter.Editor
             string packageName,
             string allowedVersion,
             DependencyNode parent,
+            ReadOnlyControlledPackages controlledPackages,
             List<string> targetFramework,
             Dictionary<CaseInsensitiveString, List<DependencyNode>> allNode,
             bool onlyStable,
@@ -456,7 +467,7 @@ namespace kumaS.NuGetImporter.Editor
             parent.DependingNode.Add(childNode);
             childNode.DependedNode.Add(parent);
             EnsureNoCircularReference(childNode);
-            await FindDependency(childNode, targetFramework, allNode, onlyStable, method);
+            await FindDependency(childNode, controlledPackages, targetFramework, allNode, onlyStable, method);
         }
 
         private static void EnsureNoCircularReference(
