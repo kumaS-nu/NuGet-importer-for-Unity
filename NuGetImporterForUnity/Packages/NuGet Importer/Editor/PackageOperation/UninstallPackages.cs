@@ -14,20 +14,12 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
     internal sealed class UninstallPackages : OperatePackage
     {
         private readonly string _id;
-        private readonly bool _onlyStable;
-        private readonly VersionSelectMethod _method;
 
         protected override string FinishMessage { get => "Uninstallation finished."; }
 
-        public UninstallPackages(
-            string packageId,
-            bool isOnlyStable = true,
-            VersionSelectMethod versionSelect = VersionSelectMethod.Suit
-        )
+        public UninstallPackages(string packageId)
         {
             _id = packageId;
-            _onlyStable = isOnlyStable;
-            _method = versionSelect;
         }
 
         /// <inheritdoc/>
@@ -41,8 +33,7 @@ namespace kumaS.NuGetImporter.Editor.PackageOperation
                 return new OperationResult(OperationState.Cancel, "Selected package is not installed.");
             }
 
-            List<Package> uninstallPackages =
-                await DependencySolver.FindRemovablePackages(_id, controlledPackages, _onlyStable, _method);
+            List<Package> uninstallPackages = await DependencySolver.FindRemovablePackages(_id, controlledPackages);
             Package[] rootPackages = controlledPackages.Installed
                                                        .Where(
                                                            package => uninstallPackages.All(

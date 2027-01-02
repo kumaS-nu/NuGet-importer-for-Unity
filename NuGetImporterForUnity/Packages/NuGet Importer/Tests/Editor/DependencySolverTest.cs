@@ -2072,10 +2072,10 @@ namespace kumaS.NuGetImporter.Editor.Tests
 
         #endregion
 
-        #region Test of FindRemovablePackages Suit
+        #region Test of FindRemovablePackages
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest01SuitZero()
+        public IEnumerator FindRemovablePackagesTest01Zero()
         {
             SetNoInstalled();
             PackageManager.installed.Package.AddRange(new List<Package>
@@ -2088,7 +2088,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages);
 
             var expected = new Package[1];
             expected[0] = new Package { ID = "A", Version = "1.0.0" };
@@ -2099,7 +2099,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
         }
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest02SuitZero()
+        public IEnumerator FindRemovablePackagesTest02ZeroPreRelease()
         {
             SetNoInstalled();
             PackageManager.installed.Package.AddRange(new List<Package>
@@ -2112,7 +2112,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages);
 
             var expected = new Package[1];
             expected[0] = new Package { ID = "A", Version = "1.1.0-alpha" };
@@ -2123,31 +2123,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
         }
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest03SuitZeroPreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, false, VersionSelectMethod.Suit);
-
-            var expected = new Package[1];
-            expected[0] = new Package { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest04SuitOne()
+        public IEnumerator FindRemovablePackagesTest03One()
         {
             SetNoInstalled();
             PackageManager.installed.Package.AddRange(new List<Package>
@@ -2161,7 +2137,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages);
 
             var expected = new Package[2];
             expected[0] = new Package() { ID = "B", Version = "1.0.0" };
@@ -2173,7 +2149,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
         }
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest05SuitOne()
+        public IEnumerator FindRemovablePackagesTest04One()
         {
             SetNoInstalled();
             PackageManager.installed.Package.AddRange(new List<Package>
@@ -2187,7 +2163,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", controlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", controlledPackages);
 
             var expected = new Package[0];
 
@@ -2197,7 +2173,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
         }
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest06SuitOnePreRelease()
+        public IEnumerator FindRemovablePackagesTest05OnePreRelease()
         {
             SetNoInstalled();
             PackageManager.installed.Package.AddRange(new List<Package>
@@ -2211,7 +2187,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, false, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages);
 
             var expected = new Package[2];
             expected[0] = new Package() { ID = "B", Version = "1.1.0-alpha" };
@@ -2223,7 +2199,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
         }
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest07SuitOnePreRelease()
+        public IEnumerator FindRemovablePackagesTest06OnePreRelease()
         {
             SetNoInstalled();
             PackageManager.installed.Package.AddRange(new List<Package>
@@ -2237,7 +2213,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", controlledPackages, false, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", controlledPackages);
 
             var expected = new Package[0];
 
@@ -2247,7 +2223,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
         }
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest08SuitZeroOne()
+        public IEnumerator FindRemovablePackagesTest07ZeroOne()
         {
             SetNoInstalled();
             PackageManager.installed.Package.AddRange(new List<Package>
@@ -2263,7 +2239,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages);
 
             var expected = new Package[1];
             expected[0] = new Package() { ID = "A", Version = "1.0.0" };
@@ -2274,7 +2250,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
         }
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest09SuitZeroOne()
+        public IEnumerator FindRemovablePackagesTest08ZeroOne()
         {
             SetNoInstalled();
             PackageManager.installed.Package.AddRange(new List<Package>
@@ -2290,7 +2266,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages);
 
             var expected = new Package[2];
             expected[0] = new Package() { ID = "B", Version = "1.0.0" };
@@ -2302,62 +2278,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
         }
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest10SuitZeroOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, false, VersionSelectMethod.Suit);
-
-            var expected = new Package[1];
-            expected[0] = new Package() { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest11SuitZeroOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, false, VersionSelectMethod.Suit);
-
-            var expected = new Package[2];
-            expected[0] = new Package() { ID = "B", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "C", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest12SuitTwo()
+        public IEnumerator FindRemovablePackagesTest09Two()
         {
             SetNoInstalled();
             PackageManager.installed.Package.AddRange(new List<Package>
@@ -2372,7 +2293,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
 
             ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("D", controlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("D", controlledPackages);
 
             var expected = new Package[3];
             expected[0] = new Package() { ID = "D", Version = "1.0.0" };
@@ -2384,716 +2305,77 @@ namespace kumaS.NuGetImporter.Editor.Tests
             IsEqual(task.Result, expected);
         }
 
+        // E 1.0.0 needs F, but E 2.0.0, which would be selected for a new installation, does not.
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest13SuitTwoPreRelease()
+        public IEnumerator PackageNeededByInstalledVersionIsNotRemoved()
         {
             SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
+            NuGet.CatalogCache["Q"] = MakeCatalog("Q", new (string, string)[] { ("E", "[1.0.0,2.0.0]") }, null, null);
+            PackageManager.installed.Package.AddRange(new[]
             {
-                new Package() { ID = "D", Version = "1.0.0" },
-                new Package() { ID = "E", Version = "1.0.0" },
-                new Package() { ID = "F", Version = "2.0.0" }
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "Q", Version = "1.0.0" },
+                new Package { ID = "E", Version = "1.0.0" },
+                new Package { ID = "F", Version = "2.0.0" }
             });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
+            PackageManager.rootPackage.Package.AddRange(new[]
             {
-                new Package() { ID = "D", Version = "1.0.0" }
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "Q", Version = "1.0.0" }
             });
 
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("D", controlledPackages, false, VersionSelectMethod.Suit);
-
-            var expected = new Package[3];
-            expected[0] = new Package() { ID = "D", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "E", Version = "1.0.0" };
-            expected[2] = new Package() { ID = "F", Version = "2.0.0" };
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", PackageManager.ControlledPackages);
 
             yield return task.AsEnumerator();
 
-            IsEqual(task.Result, expected);
-        }
-
-        #endregion
-
-        #region Test of FindRemovablePackages Highest
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest14HighestZero()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, true, VersionSelectMethod.Highest);
-
-            var expected = new Package[1];
-            expected[0] = new Package { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
+            IsEqual(task.Result, new[] { new Package { ID = "A", Version = "1.0.0" } });
         }
 
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest15HighestZero()
+        public IEnumerator PackageCanBeRemovedWhenDevelopmentVersionIsInstalled()
         {
             SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
+            PackageManager.installed.Package.AddRange(new[]
             {
-                new Package() { ID = "A", Version = "1.1.0-alpha" }
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "B", Version = "1.1.0-alpha" },
+                new Package { ID = "C", Version = "1.1.0-alpha" }
             });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
+            PackageManager.rootPackage.Package.AddRange(new[]
             {
-                new Package() { ID = "A", Version = "1.1.0-alpha" }
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "B", Version = "1.1.0-alpha" }
             });
 
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, true, VersionSelectMethod.Highest);
-
-            var expected = new Package[1];
-            expected[0] = new Package { ID = "A", Version = "1.1.0-alpha" };
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", PackageManager.ControlledPackages);
 
             yield return task.AsEnumerator();
 
-            IsEqual(task.Result, expected);
+            IsEqual(task.Result, new[] { new Package { ID = "A", Version = "1.0.0" } });
         }
 
+        // The dependencies of an unknown version are unknown too, so nothing can be judged to be removable.
         [UnityTest]
-        public IEnumerator FindRemovablePackagesTest16HighestZeroPreRelease()
+        public IEnumerator RemovingFailsWhenCatalogDoesNotHaveInstalledVersion()
         {
             SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
+            PackageManager.installed.Package.AddRange(new[]
             {
-                new Package() { ID = "A", Version = "1.0.0" }
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "B", Version = "9.0.0" }
             });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
+            PackageManager.rootPackage.Package.AddRange(new[]
             {
-                new Package() { ID = "A", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, false, VersionSelectMethod.Highest);
-
-            var expected = new Package[1];
-            expected[0] = new Package { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest17HighestOne()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.0.0" }
+                new Package { ID = "A", Version = "1.0.0" },
+                new Package { ID = "B", Version = "9.0.0" }
             });
 
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, true, VersionSelectMethod.Highest);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", PackageManager.ControlledPackages);
 
-            var expected = new Package[2];
-            expected[0] = new Package() { ID = "B", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "C", Version = "1.0.0" };
+            yield return task.AsEnumerator(false);
 
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest18HighestOne()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", controlledPackages, true, VersionSelectMethod.Highest);
-
-            var expected = new Package[0];
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest19HighestOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.1.0-alpha" },
-                new Package() { ID = "C", Version = "1.1.0-alpha" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.1.0-alpha" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, false, VersionSelectMethod.Highest);
-
-            var expected = new Package[2];
-            expected[0] = new Package() { ID = "B", Version = "1.1.0-alpha" };
-            expected[1] = new Package() { ID = "C", Version = "1.1.0-alpha" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest20HighestOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.1.0-alpha" },
-                new Package() { ID = "C", Version = "1.1.0-alpha" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.1.0-alpha" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", controlledPackages, false, VersionSelectMethod.Highest);
-
-            var expected = new Package[0];
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest21HighestZeroOne()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, true, VersionSelectMethod.Highest);
-
-            var expected = new Package[1];
-            expected[0] = new Package() { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest22HighestZeroOne()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, true, VersionSelectMethod.Highest);
-
-            var expected = new Package[2];
-            expected[0] = new Package() { ID = "B", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "C", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest23HighestZeroOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, false, VersionSelectMethod.Highest);
-
-            var expected = new Package[1];
-            expected[0] = new Package() { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest24HighestZeroOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, false, VersionSelectMethod.Highest);
-
-            var expected = new Package[2];
-            expected[0] = new Package() { ID = "B", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "C", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest25HighestTwo()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "D", Version = "1.0.0" },
-                new Package() { ID = "E", Version = "1.0.0" },
-                new Package() { ID = "F", Version = "2.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "D", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("D", controlledPackages, true, VersionSelectMethod.Highest);
-
-            var expected = new Package[3];
-            expected[0] = new Package() { ID = "D", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "E", Version = "1.0.0" };
-            expected[2] = new Package() { ID = "F", Version = "2.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest26HighestTwoPreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "D", Version = "1.0.0" },
-                new Package() { ID = "E", Version = "1.0.0" },
-                new Package() { ID = "F", Version = "2.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "D", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("D", controlledPackages, false, VersionSelectMethod.Highest);
-
-            var expected = new Package[3];
-            expected[0] = new Package() { ID = "D", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "E", Version = "1.0.0" };
-            expected[2] = new Package() { ID = "F", Version = "2.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        #endregion
-
-        #region Test of FindRemovablePackages Lowest
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest27LowestZero()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, true, VersionSelectMethod.Lowest);
-
-            var expected = new Package[1];
-            expected[0] = new Package { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest28LowestZero()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.1.0-alpha" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.1.0-alpha" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, true, VersionSelectMethod.Lowest);
-
-            var expected = new Package[1];
-            expected[0] = new Package { ID = "A", Version = "1.1.0-alpha" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest29LowestZeroPreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, false, VersionSelectMethod.Lowest);
-
-            var expected = new Package[1];
-            expected[0] = new Package { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest30LowestOne()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, true, VersionSelectMethod.Lowest);
-
-            var expected = new Package[2];
-            expected[0] = new Package() { ID = "B", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "C", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest31LowestOne()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", controlledPackages, true, VersionSelectMethod.Lowest);
-
-            var expected = new Package[0];
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest32LowestOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.1.0-alpha" },
-                new Package() { ID = "C", Version = "1.1.0-alpha" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.1.0-alpha" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, false, VersionSelectMethod.Lowest);
-
-            var expected = new Package[2];
-            expected[0] = new Package() { ID = "B", Version = "1.1.0-alpha" };
-            expected[1] = new Package() { ID = "C", Version = "1.1.0-alpha" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest33LowestOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.1.0-alpha" },
-                new Package() { ID = "C", Version = "1.1.0-alpha" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "B", Version = "1.1.0-alpha" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", controlledPackages, false, VersionSelectMethod.Lowest);
-
-            var expected = new Package[0];
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest34LowestZeroOne()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, true, VersionSelectMethod.Lowest);
-
-            var expected = new Package[1];
-            expected[0] = new Package() { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest35LowestZeroOne()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, true, VersionSelectMethod.Lowest);
-
-            var expected = new Package[2];
-            expected[0] = new Package() { ID = "B", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "C", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest36LowestZeroOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", controlledPackages, false, VersionSelectMethod.Lowest);
-
-            var expected = new Package[1];
-            expected[0] = new Package() { ID = "A", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest37LowestZeroOnePreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" },
-                new Package() { ID = "C", Version = "1.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "A", Version = "1.0.0" },
-                new Package() { ID = "B", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("B", controlledPackages, false, VersionSelectMethod.Lowest);
-
-            var expected = new Package[2];
-            expected[0] = new Package() { ID = "B", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "C", Version = "1.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest38LowestTwo()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "D", Version = "1.0.0" },
-                new Package() { ID = "E", Version = "1.0.0" },
-                new Package() { ID = "F", Version = "2.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "D", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("D", controlledPackages, true, VersionSelectMethod.Lowest);
-
-            var expected = new Package[3];
-            expected[0] = new Package() { ID = "D", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "E", Version = "1.0.0" };
-            expected[2] = new Package() { ID = "F", Version = "2.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
-        }
-
-        [UnityTest]
-        public IEnumerator FindRemovablePackagesTest39LowestTwoPreRelease()
-        {
-            SetNoInstalled();
-            PackageManager.installed.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "D", Version = "1.0.0" },
-                new Package() { ID = "E", Version = "1.0.0" },
-                new Package() { ID = "F", Version = "2.0.0" }
-            });
-            PackageManager.rootPackage.Package.AddRange(new List<Package>
-            {
-                new Package() { ID = "D", Version = "1.0.0" }
-            });
-
-            ReadOnlyControlledPackages controlledPackages = PackageManager.ControlledPackages;
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("D", controlledPackages, false, VersionSelectMethod.Lowest);
-
-            var expected = new Package[3];
-            expected[0] = new Package() { ID = "D", Version = "1.0.0" };
-            expected[1] = new Package() { ID = "E", Version = "1.0.0" };
-            expected[2] = new Package() { ID = "F", Version = "2.0.0" };
-
-            yield return task.AsEnumerator();
-
-            IsEqual(task.Result, expected);
+            Assert.That(task.Exception.InnerException, Is.TypeOf(typeof(ArgumentException)));
+            Assert.That(task.Exception.InnerException.Message, Is.EqualTo("B does not have version 9.0.0."));
         }
 
         #endregion
@@ -3184,7 +2466,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             PackageManager.installed.Package.Add(new Package { ID = "c", Version = "1.0.0" });
             PackageManager.rootPackage.Package.Add(new Package { ID = "c", Version = "1.0.0" });
 
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("C", PackageManager.ControlledPackages);
 
             yield return task.AsEnumerator();
 
@@ -3207,7 +2489,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
                 new Package { ID = "B", Version = "1.0.0" }
             });
 
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", PackageManager.ControlledPackages);
 
             yield return task.AsEnumerator();
 
@@ -3316,7 +2598,7 @@ namespace kumaS.NuGetImporter.Editor.Tests
             });
             PackageManager.existingPackage.Package.Add(new Package { ID = "K", Version = "0.0.0" });
 
-            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", PackageManager.ControlledPackages, true, VersionSelectMethod.Suit);
+            Task<List<Package>> task = DependencySolver.FindRemovablePackages("A", PackageManager.ControlledPackages);
 
             yield return task.AsEnumerator();
 

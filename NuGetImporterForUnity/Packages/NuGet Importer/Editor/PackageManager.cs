@@ -531,25 +531,13 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>Package id.</para>
         /// <para>パッケージのid。</para>
         /// </param>
-        /// <param name="onlyStable">
-        /// <para>Whether use only stable version.</para>
-        /// <para>安定版のみつかうか。</para>
-        /// </param>
-        /// <param name="method">
-        /// <para>Method to select a version.</para>
-        /// <para>バージョンを選択する方法。</para>
-        /// </param>
         /// <returns>
         /// <para>Operation result.</para>
         /// <para>操作結果。</para>
         /// </returns>
-        public static async Task<OperationResult> UninstallPackagesAsync(
-            string packageId,
-            bool onlyStable = true,
-            VersionSelectMethod method = VersionSelectMethod.Suit
-        )
+        public static async Task<OperationResult> UninstallPackagesAsync(string packageId)
         {
-            var operation = new UninstallPackages(packageId, onlyStable, method);
+            var operation = new UninstallPackages(packageId);
             OperationResult result = await operation.Execute();
             if (result.State == OperationState.Success)
             {

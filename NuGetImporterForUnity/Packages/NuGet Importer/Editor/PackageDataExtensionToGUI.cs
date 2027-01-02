@@ -668,7 +668,7 @@ namespace kumaS.NuGetImporter.Editor
                                 {
                                     tasks.Add(
                                         PackageOperation(
-                                            PackageManager.UninstallPackagesAsync(summary.PackageId.ToString(), onlyStable),
+                                            PackageManager.UninstallPackagesAsync(summary.PackageId.ToString()),
                                             window,
                                             summary.PackageId
                                         )

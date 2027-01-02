@@ -160,8 +160,8 @@ namespace kumaS.NuGetImporter.Editor
         }
 
         /// <summary>
-        /// <para>Find removable packages when the specified package is removed.</para>
-        /// <para>特定のパッケージを除去した際取り除けるパッケージを探す。</para>
+        /// <para>Find removable packages when the specified package is removed. The dependencies of the installed versions are used, so no version is selected here.</para>
+        /// <para>特定のパッケージを除去した際取り除けるパッケージを探す。インストール済みのバージョンの依存関係を使うので、ここではバージョンを選択しない。</para>
         /// </summary>
         /// <param name="removePackageId">
         /// <para>Remove package.</para>
@@ -171,40 +171,49 @@ namespace kumaS.NuGetImporter.Editor
         /// <para>List of packages currently under control.</para>
         /// <para>現在制御下にあるパッケージ一覧。</para>
         /// </param>
-        /// <param name="onlyStable">
-        /// <para>Whether use only stable version.</para>
-        /// <para>安定版のみつかうか。</para>
-        /// </param>
-        /// <param name="method">
-        /// <para>Method to select a version.</para>
-        /// <para>バージョンを選択する方法。</para>
-        /// </param>
         /// <returns>
         /// <para>Removable packages.</para>
         /// <para>除去可能なパッケージ。</para>
         /// </returns>
-        /// <exception cref="System.InvalidOperationException">
-        /// <para>Thrown when dependency conflict occered.</para>
-        /// <para>依存関係に衝突があるときthrowされる。</para>
-        /// </exception>
         /// <exception cref="System.ArgumentException">
-        /// <para>Thrown when there is a circular reference or there is no version of package.</para>
-        /// <para>循環参照があるときまたはパッケージのバージョンがないときthrowされる。</para>
+        /// <para>Thrown when the catalog of an installed package does not have the installed version.</para>
+        /// <para>インストール済みのパッケージのカタログに、そのバージョンがないときthrowされる。</para>
         /// </exception>
         public static async Task<List<Package>> FindRemovablePackages(
             string removePackageId,
-            ReadOnlyControlledPackages controlledPackages,
-            bool onlyStable = true,
-            VersionSelectMethod method = VersionSelectMethod.Suit
+            ReadOnlyControlledPackages controlledPackages
         )
         {
-            IEnumerable<(CaseInsensitiveString packageId, string version)> installed = controlledPackages.Root
-                .Where(package => removePackageId != package.ID)
-                .Select(package => (id: package.ID, version: package.Version))
-                .ToArray();
-            IEnumerable<DependencyNode> allPackages = await GetInputedDependencyList(installed, controlledPackages, onlyStable, method);
-            IEnumerable<CaseInsensitiveString> allPackagesName = allPackages.Select(package => package.PackageName);
-            return PackageManager.Installed.Package.Where(pkg => !allPackagesName.Contains(pkg.ID)).ToList();
+            var neededPackages = new List<Package>();
+            Package[] foundPackages = controlledPackages.Root
+                                                        .Where(root => root.ID != removePackageId && !IsExisting(root.ID, controlledPackages))
+                                                        .ToArray();
+            while (foundPackages.Any())
+            {
+                neededPackages.AddRange(foundPackages);
+                IEnumerable<Dependency>[] dependencies = await Task.WhenAll(
+                    foundPackages.Select(package => GetDependenciesOfInstalledVersion(package, controlledPackages))
+                );
+                foundPackages = controlledPackages.Installed
+                                                  .Where(installed => dependencies.SelectMany(list => list).Any(dependency => installed.ID == dependency.id))
+                                                  .Except(neededPackages)
+                                                  .ToArray();
+            }
+
+            return controlledPackages.Installed
+                                     .Where(installed => neededPackages.All(needed => needed.ID != installed.ID))
+                                     .ToList();
+        }
+
+        private static async Task<IEnumerable<Dependency>> GetDependenciesOfInstalledVersion(
+            Package package,
+            ReadOnlyControlledPackages controlledPackages
+        )
+        {
+            Catalog catalog = await NuGet.GetCatalog(package.ID.ToString());
+            Catalogentry catalogEntry = catalog.FindEntry(package.Version)
+                                        ?? throw new ArgumentException($"{package.ID} does not have version {package.Version}.");
+            return GetDependencies(SelectDependencyGroups(catalogEntry, FrameworkName.TARGET), controlledPackages);
         }
 
         private static async Task<IEnumerable<Package>> GetInputedRequiredPackageList(
