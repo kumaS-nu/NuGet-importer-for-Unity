@@ -8,8 +8,8 @@ using kumaS.NuGetImporter.Editor.DataClasses;
 namespace kumaS.NuGetImporter.Editor
 {
     /// <summary>
-    /// <para>Class that provides a method to resolve package dependencies. Packages existing out of control are not resolved and not included in the results, because their dependencies are regarded as existing too.</para>
-    /// <para>依存関係を解決するメソッドを提供するクラス。管理外にあるパッケージは、依存先も既にあるものとみなすので、解決せず、結果にも含めない。</para>
+    /// <para>Class that provides a method to resolve package dependencies. Packages existing out of control are not resolved and not included in the results, because their dependencies are regarded as existing too. Even if only stable versions are used, the versions already installed can be selected.</para>
+    /// <para>依存関係を解決するメソッドを提供するクラス。管理外にあるパッケージは、依存先も既にあるものとみなすので、解決せず、結果にも含めない。安定版のみをつかうときでも、既にインストールされているバージョンは選択できる。</para>
     /// </summary>
     public static class DependencySolver
     {
@@ -310,7 +310,7 @@ namespace kumaS.NuGetImporter.Editor
                             }
 
                             // Merge only handles the ranges, so check here that a version matching the settings exists.
-                            mergedVersion.GetSuitVersion(onlyStable, method);
+                            mergedVersion.GetSuitVersion(onlyStable, method, GetInstalledVersions(topNode[0].PackageName, controlledPackages));
                         }
                         catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
                         {
@@ -349,6 +349,11 @@ namespace kumaS.NuGetImporter.Editor
             return controlledPackages.Existing.Any(existing => existing.ID == packageId);
         }
 
+        private static IEnumerable<string> GetInstalledVersions(CaseInsensitiveString packageId, ReadOnlyControlledPackages controlledPackages)
+        {
+            return controlledPackages.Installed.Where(installed => installed.ID == packageId).Select(installed => installed.Version);
+        }
+
         private static async Task FindDependency(
             DependencyNode node,
             ReadOnlyControlledPackages controlledPackages,
@@ -360,7 +365,7 @@ namespace kumaS.NuGetImporter.Editor
         {
             Catalog catalog = await NuGet.GetCatalog(node.PackageName.ToString());
             node.Version.ExistVersion = catalog.GetAllVersion();
-            node.Version.SelectedVersion = node.Version.GetSuitVersion(onlyStable, method);
+            node.Version.SelectedVersion = node.Version.GetSuitVersion(onlyStable, method, GetInstalledVersions(node.PackageName, controlledPackages));
             lock (allNode)
             {
                 if (allNode.TryGetValue(node.PackageName, out List<DependencyNode> samePackage))
