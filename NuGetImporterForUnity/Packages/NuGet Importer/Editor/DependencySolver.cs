@@ -349,7 +349,6 @@ namespace kumaS.NuGetImporter.Editor
             VersionSelectMethod method
         )
         {
-            var tasks = new List<Task>();
             Catalog catalog = await NuGet.GetCatalog(node.PackageName.ToString());
             node.Version.ExistVersion = catalog.GetAllVersion();
             node.Version.SelectedVersion = node.Version.GetSuitVersion(onlyStable, method);
@@ -373,83 +372,49 @@ namespace kumaS.NuGetImporter.Editor
                 throw new ArgumentException("There is no such version of that package.");
             }
 
-            Dependencygroup[] dependencyGroup = catalogEntry.dependencyGroups;
-            if (dependencyGroup == null)
-            {
-                node.TargetFramework = targetFramework.First();
-                return;
-            }
+            Dependencygroup[] dependencyGroups = SelectDependencyGroups(catalogEntry, targetFramework);
+            var groupFramework = dependencyGroups.LastOrDefault()?.targetFramework;
+            node.TargetFramework = string.IsNullOrEmpty(groupFramework) ? targetFramework.First() : groupFramework;
 
-            IEnumerable<Dependencygroup> dependencyGroups = dependencyGroup.Where(
-                group => group.targetFramework == null
-                         || group.targetFramework == ""
-                         || targetFramework.Contains(group.targetFramework)
+            await Task.WhenAll(
+                GetDependencies(dependencyGroups, controlledPackages).Select(
+                    dependency => FindChildDependency(
+                        dependency.id,
+                        dependency.range,
+                        node,
+                        controlledPackages,
+                        targetFramework,
+                        allNode,
+                        onlyStable,
+                        method
+                    )
+                )
             );
-            if (dependencyGroups == null || !dependencyGroups.Any())
-            {
-                node.TargetFramework = targetFramework.First();
-            }
-            else
-            {
-                var dependencies = new List<Dependency>();
-                IEnumerable<Dependencygroup> dependAllGroup = dependencyGroups.Where(
-                    depend => depend.targetFramework == null || depend.targetFramework == ""
-                );
-                if (dependAllGroup.Any())
-                {
-                    dependencies.AddRange(dependAllGroup.First().dependencies);
-                    node.TargetFramework = targetFramework.First();
-                }
+        }
 
-                IOrderedEnumerable<Dependencygroup> dependGroups = dependencyGroups.Except(dependAllGroup)
-                    .OrderBy(
-                        depend =>
-                        {
-                            var ret = targetFramework.IndexOf(depend.targetFramework);
-                            return ret < 0 ? int.MaxValue : ret;
-                        }
-                    );
+        // Both the group without a framework and the group of the most preferred framework are used.
+        private static Dependencygroup[] SelectDependencyGroups(Catalogentry catalogEntry, List<string> targetFramework)
+        {
+            Dependencygroup[] groups = catalogEntry.dependencyGroups ?? Array.Empty<Dependencygroup>();
+            IEnumerable<Dependencygroup> commonGroup = groups.Where(group => string.IsNullOrEmpty(group.targetFramework))
+                                                             .Take(1);
+            IEnumerable<Dependencygroup> preferredGroup = groups.Where(group => targetFramework.Contains(group.targetFramework))
+                                                                .OrderBy(group => targetFramework.IndexOf(group.targetFramework))
+                                                                .Take(1);
+            return commonGroup.Concat(preferredGroup).ToArray();
+        }
 
-                if (dependGroups.Any())
-                {
-                    Dependencygroup dependGroup = dependGroups.First();
-                    node.TargetFramework = dependGroup.targetFramework;
-                    if (dependGroups.First().dependencies != null)
-                    {
-                        dependencies.AddRange(dependGroup.dependencies);
-                    }
-                }
-
-                dependencies.RemoveAll(d => StandardLibraries.PackageIds.Contains(d.id));
-                dependencies.RemoveAll(d => NuGetImporterSettings.Instance.IgnorePackages.Contains(d.id));
-                dependencies.RemoveAll(d => IsExisting(d.id, controlledPackages));
-
-                if (dependencies.Any())
-                {
-                    foreach (Dependency dependency in dependencies)
-                    {
-                        tasks.Add(
-                            FindChildDependency(
-                                dependency.id,
-                                dependency.range,
-                                node,
-                                controlledPackages,
-                                targetFramework,
-                                allNode,
-                                onlyStable,
-                                method
-                            )
-                        );
-                    }
-                }
-
-                if (node.TargetFramework == null || node.TargetFramework == "")
-                {
-                    node.TargetFramework = targetFramework.First();
-                }
-            }
-
-            await Task.WhenAll(tasks);
+        private static IEnumerable<Dependency> GetDependencies(
+            IEnumerable<Dependencygroup> dependencyGroups,
+            ReadOnlyControlledPackages controlledPackages
+        )
+        {
+            return dependencyGroups.SelectMany(group => group.dependencies ?? Array.Empty<Dependency>())
+                                   .Where(
+                                       dependency => !StandardLibraries.PackageIds.Contains(dependency.id)
+                                                     && !NuGetImporterSettings.Instance.IgnorePackages.Contains(dependency.id)
+                                                     && !IsExisting(dependency.id, controlledPackages)
+                                   );
         }
 
         private static async Task FindChildDependency(
