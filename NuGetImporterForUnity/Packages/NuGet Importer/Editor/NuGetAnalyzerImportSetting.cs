@@ -1,8 +1,5 @@
-using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Xml.Linq;
 
 using Unity.CodeEditor;
 
@@ -72,46 +69,6 @@ namespace kumaS.NuGetImporter.Editor
             }
 
             AssetDatabase.StopAssetEditing();
-        }
-
-        private static string OnGeneratedCSProject(string path, string content)
-        {
-            if (CodeEditor.CurrentEditor.GetType().Name == "VSCodeScriptEditor" && HasAnalyzerSupport)
-            {
-                // Analyzer is automatically added in VSCode.
-                return content;
-            }
-
-            NuGetImporterSettings.EnsureSetProjectSettingsPath();
-
-            var packageDir = NuGetImporterSettings.Instance.InstallMethod == DataClasses.InstallMethod.AsAssets ? Path.Combine(Application.dataPath, "Packages") : Application.dataPath.Replace("Assets", "Packages");
-            var analyzersPath = Directory.EnumerateFiles(packageDir, "*.dll", SearchOption.AllDirectories).Where(p => IsAnalyzer(p))
-                                         .Select(p => p.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar)).ToArray();
-            var xDoc = XDocument.Parse(content);
-            XElement project = xDoc.Root;
-            XNamespace xNamespace = project!.Name.Namespace;
-
-            ICollection<XElement> analyzer = project.Descendants(xNamespace + "Analyzer").ToArray();
-            var analyzersInCsproj = new HashSet<string>(analyzer.Select(x => x.Attribute("Include")?.Value).Where(x => x != null));
-            ICollection<string> addingAnalyzer = analyzersPath.Where(x => !analyzersInCsproj.Contains(x)).ToArray();
-            if (!addingAnalyzer.Any())
-            {
-                return content;
-            }
-
-            XElement analyzerGroup;
-            if (analyzer.Any())
-            {
-                analyzerGroup = analyzer.First().Parent;
-            }
-            else
-            {
-                analyzerGroup = new XElement("ItemGroup");
-                project.Add(analyzerGroup);
-            }
-            analyzerGroup!.Add(addingAnalyzer.Select(x => new XElement(xNamespace + "Analyzer", new XAttribute("Include", x))));
-            content = xDoc.ToString();
-            return content;
         }
     }
 }
